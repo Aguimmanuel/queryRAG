@@ -1,6 +1,8 @@
-# Runs the full QueryRAG test suite on every push to main or develop, and on every pull request into them.
-# GitHub starts a fresh Ubuntu machine plus a real PostgreSQL + pgvector database,
-# the same image as local-db/docker-compose.yml, so the integration tests run too.
+# Runs on every push to main or develop, and on every pull request into them.
+# Two jobs run side by side:
+#   lint   - ruff (style + likely bugs), ruff format check, mypy (type hints). No database.
+#   pytest - the full test suite against a real PostgreSQL + pgvector database,
+#            the same image as local-db/docker-compose.yml, so the integration tests run too.
 name: tests
 
 on:
@@ -17,6 +19,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+    lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: "0.13.9"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install dependencies (exactly as locked)
+        run: uv sync --locked
+
+      - name: Ruff lint
+        # github format shows each problem on the exact line in the pull request.
+        run: uv run ruff check --output-format=github . ../scripts
+
+      - name: Ruff format check
+        run: uv run ruff format --check . ../scripts
+
+      - name: Type check (mypy)
+        run: uv run mypy
+
+
   pytest:
     runs-on: ubuntu-latest
     timeout-minutes: 15
