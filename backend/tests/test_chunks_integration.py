@@ -68,15 +68,11 @@ def test_store_document_chunks_with_embeddings() -> None:
 
         assert len(database_chunks) == 2
         assert all(len(chunk.embedding) == 384 for chunk in database_chunks)
-        assert {
-            chunk.page_number for chunk in database_chunks
-        } == {1, 2}
+        assert {chunk.page_number for chunk in database_chunks} == {1, 2}
 
     finally:
         database.execute(
-            delete(DocumentChunk).where(
-                DocumentChunk.document_id == document.id
-            )
+            delete(DocumentChunk).where(DocumentChunk.document_id == document.id)
         )
 
         if document.id is not None:

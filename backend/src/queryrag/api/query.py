@@ -1,10 +1,11 @@
 import logging
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from queryrag.api.dependencies import DatabaseSession
 from queryrag.config import get_settings
-from queryrag.database import get_db
 from queryrag.embeddings import embed_query
 from queryrag.generation import (
     Evidence,
@@ -88,8 +89,8 @@ def retrieve_evidence(
 )
 def query_endpoint(
     payload: AnswerRequest,
-    database: Session = Depends(get_db),
-    generator: TextGenerator = Depends(get_text_generator),
+    database: DatabaseSession,
+    generator: Annotated[TextGenerator, Depends(get_text_generator)],
 ) -> AnswerResponse:
     evidence = filter_relevant_evidence(
         retrieve_evidence(database, payload.query, payload.limit),

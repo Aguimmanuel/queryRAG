@@ -2,12 +2,14 @@ import os
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import delete, func, select
+
 from queryrag.config import get_settings
 from queryrag.database import get_session_factory
 from queryrag.ingestion import service as ingestion_service
 from queryrag.ingestion.parser import ParsedPage
 from queryrag.models import Document, DocumentChunk
-from sqlalchemy import delete, func, select
+from queryrag.repositories.chunks import create_document_chunks
 
 pytestmark = pytest.mark.integration
 
@@ -69,7 +71,7 @@ def read_state(filename: str) -> tuple[str | None, int]:
             .where(DocumentChunk.document_id == document.id)
         )
 
-        return document.status, chunk_count
+        return document.status, chunk_count or 0  # COUNT(*) is never NULL
 
     finally:
         fresh.close()
@@ -103,10 +105,8 @@ def test_crash_after_saving_chunks_leaves_no_chunks_behind(
         lambda texts: [[0.1] * 384 for _ in texts],
     )
 
-    real_create_chunks = ingestion_service.create_document_chunks
-
     def save_chunks_then_crash(*args, **kwargs):
-        real_create_chunks(*args, **kwargs)
+        create_document_chunks(*args, **kwargs)
         raise RuntimeError("simulated crash after saving chunks")
 
     monkeypatch.setattr(
@@ -114,16 +114,12 @@ def test_crash_after_saving_chunks_leaves_no_chunks_behind(
     )
 
     with pytest.raises(RuntimeError, match="simulated crash"):
-        ingestion_service.ingest_pdf(
-            database, filename=filename, pdf_bytes=pdf_bytes
-        )
+        ingestion_service.ingest_pdf(database, filename=filename, pdf_bytes=pdf_bytes)
 
     assert read_state(filename) == ("failed", 0)
 
 
-def test_database_error_is_recorded_as_failed(
-    database, fake_pdf, monkeypatch
-) -> None:
+def test_database_error_is_recorded_as_failed(database, fake_pdf, monkeypatch) -> None:
     filename, pdf_bytes = fake_pdf
     # 383 numbers instead of 384: PostgreSQL rejects the insert.
     monkeypatch.setattr(
@@ -133,9 +129,7 @@ def test_database_error_is_recorded_as_failed(
     )
 
     with pytest.raises(Exception) as error:
-        ingestion_service.ingest_pdf(
-            database, filename=filename, pdf_bytes=pdf_bytes
-        )
+        ingestion_service.ingest_pdf(database, filename=filename, pdf_bytes=pdf_bytes)
 
     assert "PendingRollbackError" not in type(error.value).__name__
     assert read_state(filename) == ("failed", 0)

@@ -2,6 +2,7 @@ import os
 
 import pytest
 from fastapi.testclient import TestClient
+
 from queryrag.config import get_settings
 from queryrag.main import app
 

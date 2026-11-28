@@ -8,6 +8,7 @@ unit-test and reusable from other runners (e.g. CI).
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,7 @@ class EvalResult:
     error: str | None = None
 
 
-def load_questions(path: Path) -> tuple[dict, list[EvalQuestion]]:
+def load_questions(path: Path) -> tuple[dict[str, Any], list[EvalQuestion]]:
     """Load a dataset file and split it into metadata and questions."""
     data = json.loads(path.read_text(encoding="utf-8"))
     questions = [EvalQuestion(**item) for item in data["questions"]]
@@ -56,7 +57,7 @@ def load_questions(path: Path) -> tuple[dict, list[EvalQuestion]]:
     return meta, questions
 
 
-def pages_from(items: list[dict], filename: str) -> list[int]:
+def pages_from(items: list[dict[str, Any]], filename: str) -> list[int]:
     """Page numbers belonging to the eval document.
 
     Filtering by filename stops chunks from other indexed PDFs from being
@@ -65,7 +66,7 @@ def pages_from(items: list[dict], filename: str) -> list[int]:
     return [item["page_number"] for item in items if item["filename"] == filename]
 
 
-def is_abstention(query_payload: dict) -> bool:
+def is_abstention(query_payload: dict[str, Any]) -> bool:
     """Abstention is read from the API's structured flag, never from answer text.
 
     Free-text matching is brittle: models phrase refusals in many ways
@@ -76,8 +77,8 @@ def is_abstention(query_payload: dict) -> bool:
 
 def score_question(
     question: EvalQuestion,
-    search_payload: dict,
-    query_payload: dict,
+    search_payload: dict[str, Any],
+    query_payload: dict[str, Any],
     latency_ms: float,
     filename: str,
 ) -> EvalResult:
@@ -194,7 +195,7 @@ def _mark(value: bool | None) -> str:
 
 
 def render_markdown(
-    meta: dict,
+    meta: dict[str, Any],
     results: list[EvalResult],
     summary: dict[str, str],
     settings: dict[str, object],

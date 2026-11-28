@@ -22,12 +22,14 @@ class DocumentRead(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+
 class UploadResponse(BaseModel):
     document_id: UUID
     filename: str
     status: str
     page_count: int
     chunk_count: int
+
 
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1)
@@ -46,6 +48,7 @@ class SearchResult(BaseModel):
 class SearchResponse(BaseModel):
     query: str
     results: list[SearchResult]
+
 
 class AnswerRequest(BaseModel):
     query: str = Field(min_length=1)

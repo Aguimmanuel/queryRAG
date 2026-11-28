@@ -19,9 +19,7 @@ def _stable_chunk_id(
     chunk_index: int,
     text: str,
 ) -> str:
-    raw_value = (
-        f"{filename}:{page_number}:{chunk_index}:{text}"
-    ).encode("utf-8")
+    raw_value = (f"{filename}:{page_number}:{chunk_index}:{text}").encode()
 
     return sha256(raw_value).hexdigest()
 
@@ -36,9 +34,7 @@ def chunk_pages(
         raise ValueError("chunk_size must be greater than zero")
 
     if overlap < 0 or overlap >= chunk_size:
-        raise ValueError(
-            "overlap must be at least zero and smaller than chunk_size"
-        )
+        raise ValueError("overlap must be at least zero and smaller than chunk_size")
 
     chunks: list[TextChunk] = []
 

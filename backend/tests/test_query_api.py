@@ -2,6 +2,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+
 from queryrag.api import query as query_api
 from queryrag.database import get_db
 from queryrag.generation import Evidence, GenerationProviderError
@@ -86,6 +87,7 @@ def test_query_without_evidence_does_not_call_provider(client, monkeypatch) -> N
     assert payload["insufficient_evidence"] is True
     assert payload["citations"] == []
     assert generator.calls == 0
+
 
 def test_query_weak_matches_return_insufficient_evidence(client, monkeypatch) -> None:
     generator = FakeGenerator()

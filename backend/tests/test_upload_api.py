@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+
 from queryrag.api import documents as documents_api
 from queryrag.config import Settings
 from queryrag.database import get_db
@@ -79,9 +80,7 @@ def test_upload_rejects_file_over_size_limit(client, monkeypatch) -> None:
 
 def test_upload_rejects_duplicate(client, monkeypatch) -> None:
     existing = SimpleNamespace(id=uuid4(), status="indexed")
-    monkeypatch.setattr(
-        documents_api, "get_document_by_hash", lambda db, h: existing
-    )
+    monkeypatch.setattr(documents_api, "get_document_by_hash", lambda db, h: existing)
     monkeypatch.setattr(documents_api, "ingest_pdf", pytest.fail)
 
     response = upload(client, FAKE_PDF)
@@ -89,7 +88,10 @@ def test_upload_rejects_duplicate(client, monkeypatch) -> None:
     assert response.status_code == 409
     assert response.json()["detail"]["document_id"] == str(existing.id)
 
-def test_upload_returns_409_when_database_catches_duplicate(client, monkeypatch) -> None:
+
+def test_upload_returns_409_when_database_catches_duplicate(
+    client, monkeypatch
+) -> None:
     """Check 1 found nothing, but another upload of the same file won the race."""
     winner_id = uuid4()
 
@@ -106,6 +108,7 @@ def test_upload_returns_409_when_database_catches_duplicate(client, monkeypatch)
         "document_id": str(winner_id),
         "status": "uploaded",
     }
+
 
 def test_upload_returns_422_when_pdf_cannot_be_processed(client, monkeypatch) -> None:
     def broken_ingest(database, *, filename, pdf_bytes):

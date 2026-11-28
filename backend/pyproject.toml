@@ -31,8 +31,11 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "httpx2>=2.16.2",
+    "mypy>=2.4.1",
     "pytest>=9.1.1",
     "pyyaml>=6.0.3",
+    "ruff>=0.17.6",
+    "types-pyyaml>=6.0.12.20261122",
 ]
 
 [tool.pytest.ini_options]
@@ -40,3 +43,42 @@ markers = [
     "integration: tests requiring a running PostgreSQL database",
     "embedding: tests that load the local embedding model"
 ]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes: unused imports, undefined names
+    "I",   # isort: import order
+    "B",   # bugbear: likely bugs
+    "UP",  # pyupgrade: modern Python syntax
+]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src", "tests", "../scripts"]
+plugins = ["pydantic.mypy"]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unused_configs = true
+# PyMuPDF has partial type hints; allow calling its untyped functions.
+untyped_calls_exclude = ["pymupdf"]
+
+# Strict rules for the application code only (tests and scripts stay lighter).
+[[tool.mypy.overrides]]
+module = ["queryrag", "queryrag.*"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_calls = true
+disallow_untyped_decorators = true
+disallow_any_generics = true
+disallow_subclassing_any = true
+warn_return_any = true
+no_implicit_reexport = true
+strict_equality = true
+extra_checks = true
+
+[[tool.mypy.overrides]]
+module = ["pymupdf4llm"]
+ignore_missing_imports = true

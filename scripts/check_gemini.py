@@ -4,6 +4,7 @@ Never prints the API key.
 """
 
 import httpx
+
 from queryrag.config import get_settings
 from queryrag.providers.gemini import GEMINI_BASE_URL
 
@@ -44,9 +45,9 @@ def main() -> None:
         return
 
     if response.status_code >= 400:
-        error = payload.get("error", {})
-        print(f"Error status:   {error.get('status')}")
-        print(f"Error message:  {error.get('message')}")
+        error_info = payload.get("error", {})
+        print(f"Error status:   {error_info.get('status')}")
+        print(f"Error message:  {error_info.get('message')}")
         return
 
     parts = payload["candidates"][0]["content"]["parts"]
