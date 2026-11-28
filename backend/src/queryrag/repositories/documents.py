@@ -45,6 +45,7 @@ def get_document_by_hash(
 
     return database.scalars(statement).first()
 
+
 def delete_document(
     database: Session,
     document: Document,

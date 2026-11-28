@@ -88,6 +88,7 @@ def test_query_without_evidence_does_not_call_provider(client, monkeypatch) -> N
     assert payload["citations"] == []
     assert generator.calls == 0
 
+
 def test_query_weak_matches_return_insufficient_evidence(client, monkeypatch) -> None:
     generator = FakeGenerator()
     use_generator(generator)

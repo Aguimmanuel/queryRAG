@@ -90,17 +90,13 @@ def test_search_endpoint_returns_ranked_results(
         assert len(payload["results"]) == 2
         assert payload["results"][0]["page_number"] == 1
         assert payload["results"][0]["filename"] == document.filename
-        assert payload["results"][0]["distance"] < (
-            payload["results"][1]["distance"]
-        )
+        assert payload["results"][0]["distance"] < (payload["results"][1]["distance"])
 
     finally:
         app.dependency_overrides.clear()
 
         database.execute(
-            delete(DocumentChunk).where(
-                DocumentChunk.document_id == document.id
-            )
+            delete(DocumentChunk).where(DocumentChunk.document_id == document.id)
         )
 
         database.delete(document)

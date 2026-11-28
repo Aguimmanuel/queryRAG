@@ -7,9 +7,7 @@ from queryrag.ingestion.parser import parse_pdf_bytes
 
 def main() -> None:
     if len(sys.argv) != 2:
-        raise SystemExit(
-            "Usage: python scripts/inspect_pdf.py <path-to-pdf>"
-        )
+        raise SystemExit("Usage: python scripts/inspect_pdf.py <path-to-pdf>")
 
     pdf_path = Path(sys.argv[1])
 
@@ -29,20 +27,14 @@ def main() -> None:
     print()
 
     for page in pages:
-        print(
-            f"Page {page.page_number}: "
-            f"{len(page.text)} extracted characters"
-        )
+        print(f"Page {page.page_number}: {len(page.text)} extracted characters")
 
     print()
 
     for chunk in chunks:
         preview = " ".join(chunk.text.split())[:160]
 
-        print(
-            f"Chunk {chunk.chunk_index} "
-            f"(page {chunk.page_number})"
-        )
+        print(f"Chunk {chunk.chunk_index} (page {chunk.page_number})")
         print(f"  ID: {chunk.chunk_id[:16]}...")
         print(f"  Characters: {len(chunk.text)}")
         print(f"  Preview: {preview}")

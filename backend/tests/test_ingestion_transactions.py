@@ -114,16 +114,12 @@ def test_crash_after_saving_chunks_leaves_no_chunks_behind(
     )
 
     with pytest.raises(RuntimeError, match="simulated crash"):
-        ingestion_service.ingest_pdf(
-            database, filename=filename, pdf_bytes=pdf_bytes
-        )
+        ingestion_service.ingest_pdf(database, filename=filename, pdf_bytes=pdf_bytes)
 
     assert read_state(filename) == ("failed", 0)
 
 
-def test_database_error_is_recorded_as_failed(
-    database, fake_pdf, monkeypatch
-) -> None:
+def test_database_error_is_recorded_as_failed(database, fake_pdf, monkeypatch) -> None:
     filename, pdf_bytes = fake_pdf
     # 383 numbers instead of 384: PostgreSQL rejects the insert.
     monkeypatch.setattr(
@@ -133,9 +129,7 @@ def test_database_error_is_recorded_as_failed(
     )
 
     with pytest.raises(Exception) as error:
-        ingestion_service.ingest_pdf(
-            database, filename=filename, pdf_bytes=pdf_bytes
-        )
+        ingestion_service.ingest_pdf(database, filename=filename, pdf_bytes=pdf_bytes)
 
     assert "PendingRollbackError" not in type(error.value).__name__
     assert read_state(filename) == ("failed", 0)

@@ -45,9 +45,7 @@ def test_generation_returns_grounded_answer_with_citation() -> None:
 
     assert response.grounded is True
     assert response.insufficient_evidence is False
-    assert response.answer == (
-        "QueryRAG preserves document and page provenance."
-    )
+    assert response.answer == ("QueryRAG preserves document and page provenance.")
     assert len(response.citations) == 1
     assert response.citations[0].filename == "sample.pdf"
     assert response.citations[0].page_number == 1
@@ -67,7 +65,6 @@ def test_generation_refuses_to_invent_without_evidence() -> None:
     assert response.insufficient_evidence is True
     assert response.citations == []
     assert "insufficient evidence" in response.answer.lower()
-
 
 
 def make_evidence(distance: float) -> Evidence:

@@ -72,9 +72,7 @@ def test_vector_search_returns_most_similar_chunk_first() -> None:
 
     finally:
         database.execute(
-            delete(DocumentChunk).where(
-                DocumentChunk.document_id == document.id
-            )
+            delete(DocumentChunk).where(DocumentChunk.document_id == document.id)
         )
 
         database.delete(document)

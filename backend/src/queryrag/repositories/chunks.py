@@ -14,9 +14,7 @@ def create_document_chunks(
     embeddings: list[list[float]],
 ) -> list[DocumentChunk]:
     if len(chunks) != len(embeddings):
-        raise ValueError(
-            "The number of chunks must match the number of embeddings"
-        )
+        raise ValueError("The number of chunks must match the number of embeddings")
 
     records = [
         DocumentChunk(
@@ -38,6 +36,7 @@ def create_document_chunks(
     database.flush()  # send the INSERTs, but let the caller commit
 
     return records
+
 
 def search_document_chunks(
     database: Session,
