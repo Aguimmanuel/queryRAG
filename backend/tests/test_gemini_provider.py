@@ -8,6 +8,7 @@ import json
 
 import httpx
 import pytest
+
 from queryrag.config import Settings
 from queryrag.generation import GenerationProviderError
 from queryrag.providers.gemini import (

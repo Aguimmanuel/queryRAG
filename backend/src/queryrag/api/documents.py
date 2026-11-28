@@ -1,21 +1,21 @@
 import logging
 from hashlib import sha256
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import (
     APIRouter,
-    Depends,
     File,
     HTTPException,
     Response,
     UploadFile,
     status,
 )
-from sqlalchemy.orm import Session
 
+from queryrag.api.dependencies import DatabaseSession
 from queryrag.config import get_settings
-from queryrag.database import get_db
 from queryrag.ingestion.service import DuplicateDocumentError, ingest_pdf
+from queryrag.models import Document
 from queryrag.repositories.documents import (
     create_document,
     delete_document,
@@ -51,11 +51,11 @@ router = APIRouter(
 )
 
 # Error responses, so the OpenAPI contract lists every status a client can get.
-NOT_FOUND_RESPONSE = {
+NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
     404: {"model": ErrorResponse, "description": "No document with this ID"},
 }
 
-UPLOAD_ERROR_RESPONSES = {
+UPLOAD_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     400: {"model": ErrorResponse, "description": "The uploaded file is empty"},
     409: {
         "model": DuplicateDocumentResponse,
@@ -92,8 +92,8 @@ UPLOAD_ERROR_RESPONSES = {
 )
 def create_document_endpoint(
     payload: DocumentCreate,
-    database: Session = Depends(get_db),
-) -> DocumentRead:
+    database: DatabaseSession,
+) -> Document:
     document = create_document(database, payload)
     database.commit()  # one-step operation, so the endpoint finishes it
     database.refresh(document)
@@ -108,8 +108,8 @@ def create_document_endpoint(
     responses=UPLOAD_ERROR_RESPONSES,
 )
 def upload_document_endpoint(
-    file: UploadFile = File(...),
-    database: Session = Depends(get_db),
+    file: Annotated[UploadFile, File()],
+    database: DatabaseSession,
 ) -> UploadResponse:
     filename = file.filename or "upload.pdf"
     max_bytes = get_settings().max_upload_mb * 1024 * 1024
@@ -170,8 +170,8 @@ def upload_document_endpoint(
     response_model=list[DocumentRead],
 )
 def list_documents_endpoint(
-    database: Session = Depends(get_db),
-) -> list[DocumentRead]:
+    database: DatabaseSession,
+) -> list[Document]:
     return list_documents(database)
 
 
@@ -182,8 +182,8 @@ def list_documents_endpoint(
 )
 def get_document_endpoint(
     document_id: UUID,
-    database: Session = Depends(get_db),
-) -> DocumentRead:
+    database: DatabaseSession,
+) -> Document:
     document = get_document(database, document_id)
 
     if document is None:
@@ -202,7 +202,7 @@ def get_document_endpoint(
 )
 def delete_document_endpoint(
     document_id: UUID,
-    database: Session = Depends(get_db),
+    database: DatabaseSession,
 ) -> Response:
     document = get_document(database, document_id)
 

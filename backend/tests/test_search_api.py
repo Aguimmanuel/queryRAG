@@ -3,6 +3,8 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete
+
 from queryrag.api import search as search_api
 from queryrag.config import get_settings
 from queryrag.database import get_db, get_session_factory
@@ -10,7 +12,6 @@ from queryrag.ingestion.chunking import TextChunk
 from queryrag.main import app
 from queryrag.models import Document, DocumentChunk
 from queryrag.repositories.chunks import create_document_chunks
-from sqlalchemy import delete
 
 
 @pytest.mark.integration

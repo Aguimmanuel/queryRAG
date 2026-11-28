@@ -50,4 +50,5 @@ def delete_document(
     document: Document,
 ) -> None:
     database.delete(document)
-    database.flush()  # send the DELETE; PostgreSQL's ON DELETE CASCADE removes the chunks
+    # Send the DELETE; PostgreSQL's ON DELETE CASCADE removes the chunks.
+    database.flush()

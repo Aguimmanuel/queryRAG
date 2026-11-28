@@ -1,9 +1,10 @@
 from logging.config import fileConfig
 
 from alembic import context
+from sqlalchemy import create_engine, pool
+
 from queryrag.config import get_settings
 from queryrag.models import Base
-from sqlalchemy import create_engine, pool
 
 config = context.config
 

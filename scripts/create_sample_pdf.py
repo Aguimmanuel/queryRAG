@@ -2,7 +2,6 @@ from pathlib import Path
 
 import pymupdf
 
-
 output_path = Path("samples/sample.pdf")
 output_path.parent.mkdir(parents=True, exist_ok=True)
 

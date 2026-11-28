@@ -9,6 +9,7 @@ from queryrag.generation import (
     generate_grounded_answer,
 )
 
+
 class FakeGenerator:
     def __init__(self) -> None:
         self.received_prompt = ""

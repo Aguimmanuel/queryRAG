@@ -21,7 +21,7 @@ def _stable_chunk_id(
 ) -> str:
     raw_value = (
         f"{filename}:{page_number}:{chunk_index}:{text}"
-    ).encode("utf-8")
+    ).encode()
 
     return sha256(raw_value).hexdigest()
 

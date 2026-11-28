@@ -10,13 +10,14 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete, func, select
+
 from queryrag.config import get_settings
 from queryrag.database import get_session_factory
 from queryrag.ingestion import service as ingestion_service
 from queryrag.ingestion.parser import ParsedPage
 from queryrag.main import app
 from queryrag.models import Document, DocumentChunk
-from sqlalchemy import delete, func, select
 
 pytestmark = pytest.mark.integration
 
@@ -68,9 +69,10 @@ def count(model, document_id) -> int:
     column = model.id if model is Document else model.document_id
 
     try:
-        return fresh.scalar(
+        rows = fresh.scalar(
             select(func.count()).select_from(model).where(column == document_id)
         )
+        return rows or 0  # COUNT(*) is never NULL; this tells mypy so
 
     finally:
         fresh.close()

@@ -2,6 +2,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+
 from queryrag.api import query as query_api
 from queryrag.database import get_db
 from queryrag.generation import Evidence, GenerationProviderError

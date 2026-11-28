@@ -1,7 +1,6 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
+from fastapi import APIRouter
 
-from queryrag.database import get_db
+from queryrag.api.dependencies import DatabaseSession
 from queryrag.embeddings import embed_query
 from queryrag.models import Document
 from queryrag.repositories.chunks import search_document_chunks
@@ -16,7 +15,7 @@ router = APIRouter(
 @router.post("", response_model=SearchResponse)
 def search_endpoint(
     payload: SearchRequest,
-    database: Session = Depends(get_db),
+    database: DatabaseSession,
 ) -> SearchResponse:
     query_embedding = embed_query(payload.query)
 

@@ -11,12 +11,13 @@ from hashlib import sha256
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import delete, func, select
+
 from queryrag.config import get_settings
 from queryrag.database import get_session_factory
 from queryrag.ingestion import service as ingestion_service
 from queryrag.ingestion.service import DuplicateDocumentError
 from queryrag.models import Document
-from sqlalchemy import delete, func, select
 
 pytestmark = pytest.mark.integration
 
@@ -74,11 +75,12 @@ def count_rows(pdf_bytes: bytes) -> int:
     fresh = get_session_factory()()
 
     try:
-        return fresh.scalar(
+        count = fresh.scalar(
             select(func.count())
             .select_from(Document)
             .where(Document.content_hash == sha256(pdf_bytes).hexdigest())
         )
+        return count or 0  # COUNT(*) is never NULL; this tells mypy so
 
     finally:
         fresh.close()

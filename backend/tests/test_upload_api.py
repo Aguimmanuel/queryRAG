@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+
 from queryrag.api import documents as documents_api
 from queryrag.config import Settings
 from queryrag.database import get_db

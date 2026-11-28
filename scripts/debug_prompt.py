@@ -73,7 +73,8 @@ def main() -> None:
     print(f"Evidence kept (distance <= {settings.max_evidence_distance}):")
     for item in kept:
         print(
-            f"  page {item.page_number:>2}  chunk {item.chunk_index}  distance={item.distance:.3f}"
+            f"  page {item.page_number:>2}  chunk {item.chunk_index}  "
+            f"distance={item.distance:.3f}"
         )
 
     prompt = build_grounded_prompt(question, kept)

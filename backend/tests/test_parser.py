@@ -1,4 +1,5 @@
 import pymupdf
+
 from queryrag.ingestion.parser import parse_pdf_bytes
 
 
