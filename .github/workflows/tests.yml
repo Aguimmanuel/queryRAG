@@ -2,7 +2,7 @@
 # Two jobs run side by side:
 #   lint   - ruff (style + likely bugs), ruff format check, mypy (type hints). No database.
 #   pytest - the full test suite against a real PostgreSQL + pgvector database,
-#   the same image as local-db/docker-compose.yml, so the integration tests run too.
+# the same image as local-db/docker-compose.yml, so the integration tests run too.
 name: tests
 
 on:
