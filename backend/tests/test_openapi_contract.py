@@ -30,7 +30,7 @@ def test_document_routes_document_not_found() -> None:
 
 
 def test_query_documents_provider_errors() -> None:
-    assert {"200", "502", "503"} <= documented_statuses("/api/query", "post")
+    assert {"200", "429", "502", "503"} <= documented_statuses("/api/query", "post")
 
 
 def test_ready_documents_not_ready() -> None:

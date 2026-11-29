@@ -13,7 +13,7 @@ from collections.abc import Callable
 import httpx
 
 from queryrag.config import Settings, get_settings
-from queryrag.generation import GenerationProviderError
+from queryrag.generation import GenerationProviderError, ProviderRateLimitError
 
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
@@ -37,6 +37,10 @@ class _RetryableError(Exception):
     Never escapes this module: ``generate`` converts it into
     ``GenerationProviderError`` once retries are exhausted.
     """
+
+    def __init__(self, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class GeminiTextGenerator:
@@ -92,9 +96,12 @@ class GeminiTextGenerator:
                 return self._generate_once(prompt)
             except _RetryableError as error:
                 if attempt == attempts:
-                    raise GenerationProviderError(
-                        f"{error} (after {attempts} attempts)"
-                    ) from error
+                    message = f"{error} (after {attempts} attempts)"
+
+                    if error.status_code == 429:
+                        raise ProviderRateLimitError(message) from error
+
+                    raise GenerationProviderError(message) from error
 
                 delay = self.backoff_seconds[attempt - 1]
                 # Logged at WARNING so intermittent upstream problems are
@@ -141,7 +148,7 @@ class GeminiTextGenerator:
             )
 
             if response.status_code in RETRYABLE_STATUS_CODES:
-                raise _RetryableError(message)
+                raise _RetryableError(message, response.status_code)
 
             raise GenerationProviderError(message)
 

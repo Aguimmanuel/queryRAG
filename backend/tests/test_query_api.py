@@ -6,7 +6,11 @@ from fastapi.testclient import TestClient
 from queryrag.api import query as query_api
 from queryrag.api.dependencies import current_session_id
 from queryrag.database import get_db
-from queryrag.generation import Evidence, GenerationProviderError
+from queryrag.generation import (
+    Evidence,
+    GenerationProviderError,
+    ProviderRateLimitError,
+)
 from queryrag.main import app
 
 SESSION_ID = uuid4()
@@ -31,6 +35,11 @@ class FakeGenerator:
     def generate(self, prompt: str) -> str:
         self.calls += 1
         return self.answer
+
+
+class RateLimitedGenerator:
+    def generate(self, prompt: str) -> str:
+        raise ProviderRateLimitError("Gemini returned HTTP 429 (after 3 attempts)")
 
 
 class FailingGenerator:
@@ -152,6 +161,19 @@ def test_query_rejects_empty_question(client) -> None:
     response = client.post("/api/query", json={"query": ""})
 
     assert response.status_code == 422
+
+
+def test_query_returns_friendly_429_when_provider_is_rate_limited(
+    client, monkeypatch
+) -> None:
+    use_evidence(monkeypatch, SAMPLE_EVIDENCE)
+    use_generator(RateLimitedGenerator())
+
+    response = client.post("/api/query", json={"query": "What is preserved?"})
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "60"
+    assert "wait about a minute" in response.json()["detail"]
 
 
 def test_query_passes_session_id_to_retrieval(client, monkeypatch) -> None:

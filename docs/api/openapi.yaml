@@ -258,6 +258,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AnswerResponse'
+        '429':
+          description: The answer provider is rate limited; retry after the number of seconds in the Retry-After
+            header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '502':
           description: The answer provider failed after retries
           content:
