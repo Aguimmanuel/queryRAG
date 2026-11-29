@@ -17,14 +17,12 @@ from queryrag.config import get_settings
 from queryrag.ingestion.service import DuplicateDocumentError, ingest_pdf
 from queryrag.models import Document
 from queryrag.repositories.documents import (
-    create_document,
     delete_document,
     get_document,
     get_document_by_hash,
     list_documents,
 )
 from queryrag.schemas import (
-    DocumentCreate,
     DocumentRead,
     DuplicateDocumentResponse,
     ErrorResponse,
@@ -83,22 +81,6 @@ UPLOAD_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
         },
     },
 }
-
-
-@router.post(
-    "",
-    response_model=DocumentRead,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_document_endpoint(
-    payload: DocumentCreate,
-    database: DatabaseSession,
-) -> Document:
-    document = create_document(database, payload)
-    database.commit()  # one-step operation, so the endpoint finishes it
-    database.refresh(document)
-
-    return document
 
 
 @router.post(

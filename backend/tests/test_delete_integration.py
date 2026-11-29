@@ -83,7 +83,7 @@ def test_delete_removes_document_and_its_chunks(pdf_bytes) -> None:
     assert count(Document, result.document_id) == 1
     assert count(DocumentChunk, result.document_id) == result.chunk_count > 0
 
-    response = TestClient(app).delete(f"/documents/{result.document_id}")
+    response = TestClient(app).delete(f"/api/documents/{result.document_id}")
 
     assert response.status_code == 204
     assert count(Document, result.document_id) == 0
@@ -92,7 +92,7 @@ def test_delete_removes_document_and_its_chunks(pdf_bytes) -> None:
 
 def test_same_pdf_can_be_uploaded_again_after_delete(pdf_bytes) -> None:
     first = ingest(pdf_bytes)
-    TestClient(app).delete(f"/documents/{first.document_id}")
+    TestClient(app).delete(f"/api/documents/{first.document_id}")
 
     second = ingest(pdf_bytes)  # no DuplicateDocumentError: the hash was freed
 
@@ -104,5 +104,5 @@ def test_delete_twice_returns_404_the_second_time(pdf_bytes) -> None:
     result = ingest(pdf_bytes)
     client = TestClient(app)
 
-    assert client.delete(f"/documents/{result.document_id}").status_code == 204
-    assert client.delete(f"/documents/{result.document_id}").status_code == 404
+    assert client.delete(f"/api/documents/{result.document_id}").status_code == 204
+    assert client.delete(f"/api/documents/{result.document_id}").status_code == 404

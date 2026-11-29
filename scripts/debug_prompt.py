@@ -51,7 +51,7 @@ def main() -> None:
 
     # Same retrieval the /query endpoint uses, via the /search endpoint.
     response = httpx.post(
-        f"{args.base_url}/search",
+        f"{args.base_url}/api/search",
         json={"query": question, "limit": args.limit},
         timeout=60,
     ).raise_for_status()

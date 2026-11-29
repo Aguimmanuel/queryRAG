@@ -1,5 +1,6 @@
 import psycopg
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from queryrag.api.documents import router as documents_router
@@ -17,10 +18,33 @@ app = FastAPI(
     version="0.1.0",
 )
 
+
+def add_cors(app: FastAPI, origins: list[str]) -> None:
+    """Let a browser page on another origin (e.g. Next.js dev on :3000) call the API.
+
+    In production the frontend is served by this app (same origin), so the list
+    is empty and no CORS headers are sent.
+    """
+    if not origins:
+        return
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Content-Type", "X-Request-ID", "X-Session-ID"],
+        expose_headers=["X-Request-ID"],  # lets frontend code read it
+    )
+
+
 app.add_middleware(RequestIDMiddleware)
-app.include_router(documents_router)
-app.include_router(search_router)
-app.include_router(query_router)
+add_cors(app, settings.cors_origin_list())  # added last = runs first
+
+# Product routes live under /api so they never clash with frontend pages.
+# /health and /ready stay at the root for Render and monitoring.
+app.include_router(documents_router, prefix="/api")
+app.include_router(search_router, prefix="/api")
+app.include_router(query_router, prefix="/api")
 
 
 @app.get("/health", response_model=HealthResponse)

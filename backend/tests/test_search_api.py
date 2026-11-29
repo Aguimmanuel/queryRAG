@@ -75,7 +75,7 @@ def test_search_endpoint_returns_ranked_results(
 
         client = TestClient(app)
         response = client.post(
-            "/search",
+            "/api/search",
             json={
                 "query": "Where is vector retrieval explained?",
                 "limit": 2,

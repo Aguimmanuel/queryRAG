@@ -26,7 +26,7 @@ def client(monkeypatch):
 
 def upload(client, content: bytes, filename: str = "report.pdf"):
     return client.post(
-        "/documents/upload",
+        "/api/documents/upload",
         files={"file": (filename, content, "application/pdf")},
     )
 

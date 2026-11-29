@@ -86,13 +86,13 @@ def main() -> None:
 
             try:
                 search_payload = (
-                    client.post("/search", json=body).raise_for_status().json()
+                    client.post("/api/search", json=body).raise_for_status().json()
                 )
 
                 # Latency measures /query only (retrieval + generation), which
                 # is what an end user waits for.
                 started = time.perf_counter()
-                query_response = client.post("/query", json=body).raise_for_status()
+                query_response = client.post("/api/query", json=body).raise_for_status()
                 latency_ms = (time.perf_counter() - started) * 1000
 
                 result = score_question(
