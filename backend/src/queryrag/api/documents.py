@@ -12,19 +12,22 @@ from fastapi import (
     status,
 )
 
-from queryrag.api.dependencies import DatabaseSession
+from queryrag.api.dependencies import CurrentSessionID, DatabaseSession
 from queryrag.config import get_settings
-from queryrag.ingestion.service import DuplicateDocumentError, ingest_pdf
+from queryrag.ingestion.service import (
+    DocumentLimitError,
+    DuplicateDocumentError,
+    ingest_pdf,
+)
 from queryrag.models import Document
 from queryrag.repositories.documents import (
-    create_document,
     delete_document,
     get_document,
     get_document_by_hash,
     list_documents,
 )
 from queryrag.schemas import (
-    DocumentCreate,
+    DocumentLimitResponse,
     DocumentRead,
     DuplicateDocumentResponse,
     ErrorResponse,
@@ -38,9 +41,24 @@ def duplicate_conflict(document_id: UUID, document_status: str) -> HTTPException
     return HTTPException(
         status_code=status.HTTP_409_CONFLICT,
         detail={
+            "code": "duplicate_document",
             "message": "This file has already been uploaded",
             "document_id": str(document_id),
             "status": document_status,
+        },
+    )
+
+
+def limit_conflict(limit: int) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "document_limit_reached",
+            "message": (
+                f"You can have up to {limit} documents at a time. "
+                "Delete one to upload another."
+            ),
+            "limit": limit,
         },
     )
 
@@ -52,14 +70,22 @@ router = APIRouter(
 
 # Error responses, so the OpenAPI contract lists every status a client can get.
 NOT_FOUND_RESPONSE: dict[int | str, dict[str, Any]] = {
-    404: {"model": ErrorResponse, "description": "No document with this ID"},
+    404: {
+        "model": ErrorResponse,
+        "description": "No document with this ID in this session",
+    },
 }
 
 UPLOAD_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     400: {"model": ErrorResponse, "description": "The uploaded file is empty"},
     409: {
-        "model": DuplicateDocumentResponse,
-        "description": "This exact file was already uploaded",
+        # Either body; the frontend tells them apart by detail.code.
+        "model": DuplicateDocumentResponse | DocumentLimitResponse,
+        "description": (
+            "This exact file is already in this session "
+            '(code "duplicate_document"), or the session already has the '
+            'maximum number of documents (code "document_limit_reached")'
+        ),
     },
     413: {
         "model": ErrorResponse,
@@ -86,22 +112,6 @@ UPLOAD_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 
 
 @router.post(
-    "",
-    response_model=DocumentRead,
-    status_code=status.HTTP_201_CREATED,
-)
-def create_document_endpoint(
-    payload: DocumentCreate,
-    database: DatabaseSession,
-) -> Document:
-    document = create_document(database, payload)
-    database.commit()  # one-step operation, so the endpoint finishes it
-    database.refresh(document)
-
-    return document
-
-
-@router.post(
     "/upload",
     response_model=UploadResponse,
     status_code=status.HTTP_201_CREATED,
@@ -110,6 +120,7 @@ def create_document_endpoint(
 def upload_document_endpoint(
     file: Annotated[UploadFile, File()],
     database: DatabaseSession,
+    session_id: CurrentSessionID,
 ) -> UploadResponse:
     filename = file.filename or "upload.pdf"
     max_bytes = get_settings().max_upload_mb * 1024 * 1024
@@ -134,8 +145,8 @@ def upload_document_endpoint(
             detail="Only PDF files are supported",
         )
 
-    # Check 1 (fast): is this fingerprint already stored?
-    existing = get_document_by_hash(database, sha256(pdf_bytes).hexdigest())
+    # Check 1 (fast): is this fingerprint already stored in this session?
+    existing = get_document_by_hash(database, session_id, sha256(pdf_bytes).hexdigest())
 
     if existing is not None:
         raise duplicate_conflict(existing.id, existing.status)
@@ -143,9 +154,12 @@ def upload_document_endpoint(
     try:
         result = ingest_pdf(
             database,
+            session_id=session_id,
             filename=filename,
             pdf_bytes=pdf_bytes,
         )
+    except DocumentLimitError as full:
+        raise limit_conflict(full.limit) from full
     except DuplicateDocumentError as duplicate:
         # Check 2 (guaranteed): the database's UNIQUE constraint caught a race.
         raise duplicate_conflict(duplicate.document_id, duplicate.status) from duplicate
@@ -171,8 +185,9 @@ def upload_document_endpoint(
 )
 def list_documents_endpoint(
     database: DatabaseSession,
+    session_id: CurrentSessionID,
 ) -> list[Document]:
-    return list_documents(database)
+    return list_documents(database, session_id)
 
 
 @router.get(
@@ -183,8 +198,9 @@ def list_documents_endpoint(
 def get_document_endpoint(
     document_id: UUID,
     database: DatabaseSession,
+    session_id: CurrentSessionID,
 ) -> Document:
-    document = get_document(database, document_id)
+    document = get_document(database, session_id, document_id)
 
     if document is None:
         raise HTTPException(
@@ -203,8 +219,9 @@ def get_document_endpoint(
 def delete_document_endpoint(
     document_id: UUID,
     database: DatabaseSession,
+    session_id: CurrentSessionID,
 ) -> Response:
-    document = get_document(database, document_id)
+    document = get_document(database, session_id, document_id)
 
     if document is None:
         raise HTTPException(

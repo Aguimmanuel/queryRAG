@@ -11,12 +11,23 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     max_evidence_distance: float = 0.5
     max_upload_mb: int = 10
+    max_documents_per_session: int = 3
+    # A session nobody has used for this long is deleted with its documents.
+    session_idle_minutes: int = 60
+    # Comma-separated browser origins allowed to call the API, e.g.
+    # "http://localhost:3000". Empty = no CORS (same-origin only).
+    cors_origins: str = ""
 
     model_config = SettingsConfigDict(
         env_prefix="",
         case_sensitive=False,
         extra="ignore",
     )
+
+    def cors_origin_list(self) -> list[str]:
+        return [
+            origin.strip() for origin in self.cors_origins.split(",") if origin.strip()
+        ]
 
 
 @lru_cache

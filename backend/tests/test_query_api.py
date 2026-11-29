@@ -4,9 +4,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from queryrag.api import query as query_api
+from queryrag.api.dependencies import current_session_id
 from queryrag.database import get_db
-from queryrag.generation import Evidence, GenerationProviderError
+from queryrag.generation import (
+    Evidence,
+    GenerationProviderError,
+    ProviderRateLimitError,
+)
 from queryrag.main import app
+
+SESSION_ID = uuid4()
 
 SAMPLE_EVIDENCE = [
     Evidence(
@@ -30,6 +37,11 @@ class FakeGenerator:
         return self.answer
 
 
+class RateLimitedGenerator:
+    def generate(self, prompt: str) -> str:
+        raise ProviderRateLimitError("Gemini returned HTTP 429 (after 3 attempts)")
+
+
 class FailingGenerator:
     def generate(self, prompt: str) -> str:
         raise GenerationProviderError("Gemini returned HTTP 503")
@@ -41,6 +53,7 @@ def client():
         yield None
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[current_session_id] = lambda: SESSION_ID
     yield TestClient(app)
     app.dependency_overrides.clear()
 
@@ -53,7 +66,7 @@ def use_evidence(monkeypatch: pytest.MonkeyPatch, evidence: list[Evidence]) -> N
     monkeypatch.setattr(
         query_api,
         "retrieve_evidence",
-        lambda database, query, limit: evidence,
+        lambda database, query, limit, *, session_id: evidence,
     )
 
 
@@ -62,7 +75,7 @@ def test_query_returns_grounded_answer_with_citations(client, monkeypatch) -> No
     use_generator(generator)
     use_evidence(monkeypatch, SAMPLE_EVIDENCE)
 
-    response = client.post("/query", json={"query": "What is preserved?"})
+    response = client.post("/api/query", json={"query": "What is preserved?"})
 
     assert response.status_code == 200
     payload = response.json()
@@ -79,7 +92,7 @@ def test_query_without_evidence_does_not_call_provider(client, monkeypatch) -> N
     use_generator(generator)
     use_evidence(monkeypatch, [])
 
-    response = client.post("/query", json={"query": "Weather on Mars?"})
+    response = client.post("/api/query", json={"query": "Weather on Mars?"})
 
     assert response.status_code == 200
     payload = response.json()
@@ -104,7 +117,7 @@ def test_query_weak_matches_return_insufficient_evidence(client, monkeypatch) ->
     ]
     use_evidence(monkeypatch, weak_evidence)
 
-    response = client.post("/query", json={"query": "Who won the 2010 World Cup?"})
+    response = client.post("/api/query", json={"query": "Who won the 2010 World Cup?"})
 
     assert response.status_code == 200
     payload = response.json()
@@ -119,7 +132,7 @@ def test_query_provider_failure_returns_502(client, monkeypatch, caplog) -> None
     use_evidence(monkeypatch, SAMPLE_EVIDENCE)
 
     with caplog.at_level("WARNING", logger="queryrag.query"):
-        response = client.post("/query", json={"query": "What is preserved?"})
+        response = client.post("/api/query", json={"query": "What is preserved?"})
 
     assert "Answer provider failed: Gemini returned HTTP 503" in caplog.text
 
@@ -136,7 +149,7 @@ def test_query_without_provider_configuration_returns_503(client, monkeypatch) -
     monkeypatch.setattr(query_api, "create_gemini_generator", missing_key)
     use_evidence(monkeypatch, SAMPLE_EVIDENCE)
 
-    response = client.post("/query", json={"query": "What is preserved?"})
+    response = client.post("/api/query", json={"query": "What is preserved?"})
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Answer generation is not configured"}
@@ -145,6 +158,34 @@ def test_query_without_provider_configuration_returns_503(client, monkeypatch) -
 def test_query_rejects_empty_question(client) -> None:
     use_generator(FakeGenerator())
 
-    response = client.post("/query", json={"query": ""})
+    response = client.post("/api/query", json={"query": ""})
 
     assert response.status_code == 422
+
+
+def test_query_returns_friendly_429_when_provider_is_rate_limited(
+    client, monkeypatch
+) -> None:
+    use_evidence(monkeypatch, SAMPLE_EVIDENCE)
+    use_generator(RateLimitedGenerator())
+
+    response = client.post("/api/query", json={"query": "What is preserved?"})
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "60"
+    assert "wait about a minute" in response.json()["detail"]
+
+
+def test_query_passes_session_id_to_retrieval(client, monkeypatch) -> None:
+    seen = []
+
+    def fake_retrieve(database, query, limit, *, session_id):
+        seen.append(session_id)
+        return []
+
+    monkeypatch.setattr(query_api, "retrieve_evidence", fake_retrieve)
+    use_generator(FakeGenerator())
+
+    client.post("/api/query", json={"query": "What is preserved?"})
+
+    assert seen == [SESSION_ID]

@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from queryrag.config import Settings
-from queryrag.generation import GenerationProviderError
+from queryrag.generation import GenerationProviderError, ProviderRateLimitError
 from queryrag.providers.gemini import (
     GeminiTextGenerator,
     create_gemini_generator,
@@ -158,6 +158,24 @@ def test_persistent_503_gives_up_after_three_attempts() -> None:
 
     assert len(calls) == 3
     assert sleeps == [1.0, 2.0]
+
+
+def test_persistent_429_raises_rate_limit_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, json={"error": {"message": "quota exceeded"}})
+
+    with pytest.raises(ProviderRateLimitError, match="HTTP 429"):
+        make_generator(handler).generate("prompt")
+
+
+def test_persistent_503_is_not_reported_as_rate_limit() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, json={"error": {"message": "overloaded"}})
+
+    with pytest.raises(GenerationProviderError) as error:
+        make_generator(handler).generate("prompt")
+
+    assert not isinstance(error.value, ProviderRateLimitError)
 
 
 @pytest.mark.parametrize("status_code", [400, 401, 403, 404])

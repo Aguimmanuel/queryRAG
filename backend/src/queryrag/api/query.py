@@ -1,15 +1,17 @@
 import logging
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from queryrag.api.dependencies import DatabaseSession
+from queryrag.api.dependencies import CurrentSessionID, DatabaseSession
 from queryrag.config import get_settings
 from queryrag.embeddings import embed_query
 from queryrag.generation import (
     Evidence,
     GenerationProviderError,
+    ProviderRateLimitError,
     TextGenerator,
     filter_relevant_evidence,
     generate_grounded_answer,
@@ -20,6 +22,12 @@ from queryrag.repositories.chunks import search_document_chunks
 from queryrag.schemas import AnswerRequest, AnswerResponse, ErrorResponse
 
 logger = logging.getLogger("queryrag.query")
+
+RATE_LIMIT_RETRY_AFTER_SECONDS = 60
+RATE_LIMIT_MESSAGE = (
+    "The AI model is busy right now (free-tier rate limit). "
+    "Please wait about a minute and try again."
+)
 
 router = APIRouter(
     prefix="/query",
@@ -42,12 +50,15 @@ def retrieve_evidence(
     database: Session,
     query: str,
     limit: int,
+    *,
+    session_id: UUID,
 ) -> list[Evidence]:
     query_embedding = embed_query(query)
 
     matches = search_document_chunks(
         database,
         query_embedding,
+        session_id=session_id,
         limit=limit,
     )
 
@@ -77,6 +88,13 @@ def retrieve_evidence(
     "",
     response_model=AnswerResponse,
     responses={
+        429: {
+            "model": ErrorResponse,
+            "description": (
+                "The answer provider is rate limited; retry after the "
+                "number of seconds in the Retry-After header"
+            ),
+        },
         502: {
             "model": ErrorResponse,
             "description": "The answer provider failed after retries",
@@ -90,15 +108,26 @@ def retrieve_evidence(
 def query_endpoint(
     payload: AnswerRequest,
     database: DatabaseSession,
+    session_id: CurrentSessionID,
     generator: Annotated[TextGenerator, Depends(get_text_generator)],
 ) -> AnswerResponse:
     evidence = filter_relevant_evidence(
-        retrieve_evidence(database, payload.query, payload.limit),
+        retrieve_evidence(
+            database, payload.query, payload.limit, session_id=session_id
+        ),
         get_settings().max_evidence_distance,
     )
 
     try:
         return generate_grounded_answer(payload.query, evidence, generator)
+    except ProviderRateLimitError as error:
+        # Subclass of GenerationProviderError, so it must be caught first.
+        logger.warning("Answer provider rate limited: %s", error)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=RATE_LIMIT_MESSAGE,
+            headers={"Retry-After": str(RATE_LIMIT_RETRY_AFTER_SECONDS)},
+        ) from error
     except GenerationProviderError as error:
         logger.warning("Answer provider failed: %s", error)
         raise HTTPException(

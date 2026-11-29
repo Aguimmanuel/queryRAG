@@ -1,4 +1,3 @@
-import os
 from uuid import uuid4
 
 import pytest
@@ -6,7 +5,6 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete
 
 from queryrag.api import search as search_api
-from queryrag.config import get_settings
 from queryrag.database import get_db, get_session_factory
 from queryrag.ingestion.chunking import TextChunk
 from queryrag.main import app
@@ -17,14 +15,11 @@ from queryrag.repositories.chunks import create_document_chunks
 @pytest.mark.integration
 def test_search_endpoint_returns_ranked_results(
     monkeypatch: pytest.MonkeyPatch,
+    db_session_id,
 ) -> None:
-    if not os.getenv("DATABASE_URL"):
-        pytest.skip("DATABASE_URL is required for the integration test")
-
-    get_settings.cache_clear()
-
     database = get_session_factory()()
     document = Document(
+        session_id=db_session_id,
         filename="search-api-integration.pdf",
         content_type="application/pdf",
         content_hash=uuid4().hex,
@@ -75,7 +70,8 @@ def test_search_endpoint_returns_ranked_results(
 
         client = TestClient(app)
         response = client.post(
-            "/search",
+            "/api/search",
+            headers={"X-Session-ID": str(db_session_id)},
             json={
                 "query": "Where is vector retrieval explained?",
                 "limit": 2,

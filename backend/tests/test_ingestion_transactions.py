@@ -1,10 +1,8 @@
-import os
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import delete, func, select
 
-from queryrag.config import get_settings
 from queryrag.database import get_session_factory
 from queryrag.ingestion import service as ingestion_service
 from queryrag.ingestion.parser import ParsedPage
@@ -15,11 +13,7 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture
-def database():
-    if not os.getenv("DATABASE_URL"):
-        pytest.skip("DATABASE_URL is required for the integration test")
-
-    get_settings.cache_clear()
+def database(db_session_id):
     session = get_session_factory()()
 
     yield session
@@ -78,7 +72,7 @@ def read_state(filename: str) -> tuple[str | None, int]:
 
 
 def test_successful_ingestion_commits_chunks_and_status(
-    database, fake_pdf, monkeypatch
+    database, db_session_id, fake_pdf, monkeypatch
 ) -> None:
     filename, pdf_bytes = fake_pdf
     monkeypatch.setattr(
@@ -88,7 +82,7 @@ def test_successful_ingestion_commits_chunks_and_status(
     )
 
     result = ingestion_service.ingest_pdf(
-        database, filename=filename, pdf_bytes=pdf_bytes
+        database, session_id=db_session_id, filename=filename, pdf_bytes=pdf_bytes
     )
 
     assert result.page_count == 2
@@ -96,7 +90,7 @@ def test_successful_ingestion_commits_chunks_and_status(
 
 
 def test_crash_after_saving_chunks_leaves_no_chunks_behind(
-    database, fake_pdf, monkeypatch
+    database, db_session_id, fake_pdf, monkeypatch
 ) -> None:
     filename, pdf_bytes = fake_pdf
     monkeypatch.setattr(
@@ -114,12 +108,16 @@ def test_crash_after_saving_chunks_leaves_no_chunks_behind(
     )
 
     with pytest.raises(RuntimeError, match="simulated crash"):
-        ingestion_service.ingest_pdf(database, filename=filename, pdf_bytes=pdf_bytes)
+        ingestion_service.ingest_pdf(
+            database, session_id=db_session_id, filename=filename, pdf_bytes=pdf_bytes
+        )
 
     assert read_state(filename) == ("failed", 0)
 
 
-def test_database_error_is_recorded_as_failed(database, fake_pdf, monkeypatch) -> None:
+def test_database_error_is_recorded_as_failed(
+    database, db_session_id, fake_pdf, monkeypatch
+) -> None:
     filename, pdf_bytes = fake_pdf
     # 383 numbers instead of 384: PostgreSQL rejects the insert.
     monkeypatch.setattr(
@@ -129,7 +127,9 @@ def test_database_error_is_recorded_as_failed(database, fake_pdf, monkeypatch) -
     )
 
     with pytest.raises(Exception) as error:
-        ingestion_service.ingest_pdf(database, filename=filename, pdf_bytes=pdf_bytes)
+        ingestion_service.ingest_pdf(
+            database, session_id=db_session_id, filename=filename, pdf_bytes=pdf_bytes
+        )
 
     assert "PendingRollbackError" not in type(error.value).__name__
     assert read_state(filename) == ("failed", 0)

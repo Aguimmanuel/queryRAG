@@ -14,6 +14,14 @@ class GenerationProviderError(RuntimeError):
     """Raised when an external text-generation provider fails."""
 
 
+class ProviderRateLimitError(GenerationProviderError):
+    """The provider kept answering "too many requests" (HTTP 429), even after retries.
+
+    V0 shares one free-tier API key between all visitors, so this is expected
+    under load. The API turns it into a friendly "wait a minute" message.
+    """
+
+
 class TextGenerator(Protocol):
     def generate(self, prompt: str) -> str: ...
 

@@ -1,10 +1,8 @@
-import os
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import delete, select
 
-from queryrag.config import get_settings
 from queryrag.database import get_session_factory
 from queryrag.ingestion.chunking import TextChunk
 from queryrag.models import Document, DocumentChunk
@@ -12,14 +10,10 @@ from queryrag.repositories.chunks import create_document_chunks
 
 
 @pytest.mark.integration
-def test_store_document_chunks_with_embeddings() -> None:
-    if not os.getenv("DATABASE_URL"):
-        pytest.skip("DATABASE_URL is required for the integration test")
-
-    get_settings.cache_clear()
-
+def test_store_document_chunks_with_embeddings(db_session_id) -> None:
     database = get_session_factory()()
     document = Document(
+        session_id=db_session_id,
         filename="integration-sample.pdf",
         content_type="application/pdf",
         content_hash=uuid4().hex,
