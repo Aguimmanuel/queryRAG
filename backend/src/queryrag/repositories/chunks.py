@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from queryrag.ingestion.chunking import TextChunk
-from queryrag.models import DocumentChunk
+from queryrag.models import Document, DocumentChunk
 
 
 def create_document_chunks(
@@ -42,8 +42,10 @@ def search_document_chunks(
     database: Session,
     query_embedding: list[float],
     *,
+    session_id: UUID,
     limit: int = 5,
 ) -> list[tuple[DocumentChunk, float]]:
+    """Return this session's closest chunks, nearest first."""
     if limit <= 0:
         raise ValueError("limit must be greater than zero")
 
@@ -51,7 +53,13 @@ def search_document_chunks(
         "distance"
     )
 
-    statement = select(DocumentChunk, distance).order_by(distance).limit(limit)
+    statement = (
+        select(DocumentChunk, distance)
+        .join(Document, Document.id == DocumentChunk.document_id)
+        .where(Document.session_id == session_id)  # only this visitor's files
+        .order_by(distance)
+        .limit(limit)
+    )
 
     rows = database.execute(statement).all()
 

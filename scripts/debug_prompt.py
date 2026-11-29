@@ -5,6 +5,9 @@ The /query endpoint hides the model's raw reply when it abstains
 rebuilds the same prompt and prints the raw reply, so we can see WHY
 the model refused.
 
+Every run uses a fresh session: it uploads the eval document, searches it,
+then deletes it again.
+
 Usage (from ~/queryRAG, with the server running):
     uv run --project backend --env-file "$HOME/queryRAG/.env" \
         python scripts/debug_prompt.py q07
@@ -13,6 +16,7 @@ Usage (from ~/queryRAG, with the server running):
 import argparse
 import json
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 
@@ -28,12 +32,13 @@ from queryrag.providers.gemini import create_gemini_generator
 QUESTIONS_FILE = Path("eval/efta_faqs_questions.json")
 
 
-def load_question(question_id: str) -> str:
+def load_question(question_id: str) -> tuple[str, Path]:
+    """Return the question text and the PDF it is about."""
     data = json.loads(QUESTIONS_FILE.read_text(encoding="utf-8"))
 
     for item in data["questions"]:
         if item["id"] == question_id:
-            return item["question"]
+            return item["question"], Path(data["document"])
 
     raise SystemExit(f"Question {question_id} not found in {QUESTIONS_FILE}")
 
@@ -47,14 +52,27 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = get_settings()
-    question = load_question(args.question_id)
+    question, pdf_path = load_question(args.question_id)
 
-    # Same retrieval the /query endpoint uses, via the /search endpoint.
-    response = httpx.post(
-        f"{args.base_url}/api/search",
-        json={"query": question, "limit": args.limit},
-        timeout=60,
-    ).raise_for_status()
+    with httpx.Client(
+        base_url=args.base_url,
+        headers={"X-Session-ID": str(uuid4())},  # a fresh, empty session
+        timeout=300,
+    ) as client:
+        uploaded = client.post(
+            "/api/documents/upload",
+            files={"file": (pdf_path.name, pdf_path.read_bytes(), "application/pdf")},
+        ).raise_for_status()
+        document_id = uploaded.json()["document_id"]
+
+        try:
+            # Same retrieval the /query endpoint uses, via the /search endpoint.
+            response = client.post(
+                "/api/search",
+                json={"query": question, "limit": args.limit},
+            ).raise_for_status()
+        finally:
+            client.delete(f"/api/documents/{document_id}")
 
     evidence = [
         Evidence(

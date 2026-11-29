@@ -10,8 +10,11 @@ from queryrag.schemas import DocumentCreate
 def create_document(
     database: Session,
     payload: DocumentCreate,
+    *,
+    session_id: UUID,
 ) -> Document:
     document = Document(
+        session_id=session_id,
         filename=payload.filename,
         content_type=payload.content_type,
         content_hash=payload.content_hash,
@@ -24,24 +27,46 @@ def create_document(
     return document
 
 
-def list_documents(database: Session) -> list[Document]:
-    statement = select(Document).order_by(Document.created_at.desc())
+# Every read takes the session_id, so one visitor can never see another's files.
+
+
+def list_documents(database: Session, session_id: UUID) -> list[Document]:
+    statement = (
+        select(Document)
+        .where(Document.session_id == session_id)
+        .order_by(Document.created_at.desc())
+    )
 
     return list(database.scalars(statement).all())
 
 
 def get_document(
     database: Session,
+    session_id: UUID,
     document_id: UUID,
 ) -> Document | None:
-    return database.get(Document, document_id)
+    """Return the document only if it belongs to this session.
+
+    Another session's document comes back as None, so the API answers 404,
+    exactly as if it did not exist. A 403 would confirm that the ID is real.
+    """
+    document = database.get(Document, document_id)
+
+    if document is None or document.session_id != session_id:
+        return None
+
+    return document
 
 
 def get_document_by_hash(
     database: Session,
+    session_id: UUID,
     content_hash: str,
 ) -> Document | None:
-    statement = select(Document).where(Document.content_hash == content_hash)
+    statement = select(Document).where(
+        Document.session_id == session_id,
+        Document.content_hash == content_hash,
+    )
 
     return database.scalars(statement).first()
 

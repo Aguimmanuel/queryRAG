@@ -1,10 +1,11 @@
 import logging
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from queryrag.api.dependencies import DatabaseSession
+from queryrag.api.dependencies import CurrentSessionID, DatabaseSession
 from queryrag.config import get_settings
 from queryrag.embeddings import embed_query
 from queryrag.generation import (
@@ -42,12 +43,15 @@ def retrieve_evidence(
     database: Session,
     query: str,
     limit: int,
+    *,
+    session_id: UUID,
 ) -> list[Evidence]:
     query_embedding = embed_query(query)
 
     matches = search_document_chunks(
         database,
         query_embedding,
+        session_id=session_id,
         limit=limit,
     )
 
@@ -90,10 +94,13 @@ def retrieve_evidence(
 def query_endpoint(
     payload: AnswerRequest,
     database: DatabaseSession,
+    session_id: CurrentSessionID,
     generator: Annotated[TextGenerator, Depends(get_text_generator)],
 ) -> AnswerResponse:
     evidence = filter_relevant_evidence(
-        retrieve_evidence(database, payload.query, payload.limit),
+        retrieve_evidence(
+            database, payload.query, payload.limit, session_id=session_id
+        ),
         get_settings().max_evidence_distance,
     )
 

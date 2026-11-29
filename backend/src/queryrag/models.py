@@ -19,13 +19,51 @@ class Base(DeclarativeBase):
     pass
 
 
+class UserSession(Base):
+    """One browser visit. The browser makes up the UUID and sends it as X-Session-ID.
+
+    Called UserSession (not Session) so it never gets mixed up with SQLAlchemy's
+    database Session. Deleting a row deletes its documents and their chunks
+    (ON DELETE CASCADE), which is how idle cleanup works.
+    """
+
+    __tablename__ = "sessions"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+        index=True,  # cleanup searches by this column on every request
+    )
+
+
 class Document(Base):
     __tablename__ = "documents"
+
+    __table_args__ = (
+        # The same file may exist once PER SESSION, not once in the whole database.
+        UniqueConstraint(
+            "session_id",
+            "content_hash",
+            name="uq_documents_session_content_hash",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True),
         primary_key=True,
         default=uuid4,
+    )
+    session_id: Mapped[UUID] = mapped_column(
+        ForeignKey("sessions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     content_type: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -36,7 +74,6 @@ class Document(Base):
     )
     content_hash: Mapped[str | None] = mapped_column(
         String(64),
-        unique=True,
         nullable=True,
     )
     error_message: Mapped[str | None] = mapped_column(

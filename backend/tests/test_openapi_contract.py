@@ -46,3 +46,17 @@ def test_product_routes_live_under_api_prefix() -> None:
 
 def test_metadata_only_create_endpoint_is_gone() -> None:
     assert "post" not in app.openapi()["paths"]["/api/documents"]
+
+
+def test_every_product_operation_requires_the_session_header() -> None:
+    for path, operations in app.openapi()["paths"].items():
+        if not path.startswith("/api/"):
+            continue
+
+        for method, operation in operations.items():
+            headers = {
+                p["name"]: p["required"]
+                for p in operation.get("parameters", [])
+                if p["in"] == "header"
+            }
+            assert headers.get("x-session-id") is True, f"{method.upper()} {path}"

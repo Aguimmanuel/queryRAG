@@ -11,12 +11,24 @@ paths:
       - documents
       summary: Upload Document Endpoint
       operationId: upload_document_endpoint_api_documents_upload_post
+      parameters:
+      - name: x-session-id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Random UUID made by the browser once per visit. Scopes every document, search and
+            answer to that visit.
+          title: X-Session-Id
+        description: Random UUID made by the browser once per visit. Scopes every document, search and
+          answer to that visit.
       requestBody:
+        required: true
         content:
           multipart/form-data:
             schema:
               $ref: '#/components/schemas/Body_upload_document_endpoint_api_documents_upload_post'
-        required: true
       responses:
         '201':
           description: Successful Response
@@ -31,11 +43,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: This exact file was already uploaded
+          description: This exact file is already in this session (code "duplicate_document"), or the
+            session already has the maximum number of documents (code "document_limit_reached")
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DuplicateDocumentResponse'
+                anyOf:
+                - $ref: '#/components/schemas/DuplicateDocumentResponse'
+                - $ref: '#/components/schemas/DocumentLimitResponse'
+                title: Response 409 Upload Document Endpoint Api Documents Upload Post
         '413':
           description: The file is larger than MAX_UPLOAD_MB
           content:
@@ -63,16 +79,34 @@ paths:
       - documents
       summary: List Documents Endpoint
       operationId: list_documents_endpoint_api_documents_get
+      parameters:
+      - name: x-session-id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Random UUID made by the browser once per visit. Scopes every document, search and
+            answer to that visit.
+          title: X-Session-Id
+        description: Random UUID made by the browser once per visit. Scopes every document, search and
+          answer to that visit.
       responses:
         '200':
           description: Successful Response
           content:
             application/json:
               schema:
+                type: array
                 items:
                   $ref: '#/components/schemas/DocumentRead'
-                type: array
                 title: Response List Documents Endpoint Api Documents Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/documents/{document_id}:
     get:
       tags:
@@ -87,6 +121,17 @@ paths:
           type: string
           format: uuid
           title: Document Id
+      - name: x-session-id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Random UUID made by the browser once per visit. Scopes every document, search and
+            answer to that visit.
+          title: X-Session-Id
+        description: Random UUID made by the browser once per visit. Scopes every document, search and
+          answer to that visit.
       responses:
         '200':
           description: Successful Response
@@ -95,7 +140,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/DocumentRead'
         '404':
-          description: No document with this ID
+          description: No document with this ID in this session
           content:
             application/json:
               schema:
@@ -119,11 +164,22 @@ paths:
           type: string
           format: uuid
           title: Document Id
+      - name: x-session-id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Random UUID made by the browser once per visit. Scopes every document, search and
+            answer to that visit.
+          title: X-Session-Id
+        description: Random UUID made by the browser once per visit. Scopes every document, search and
+          answer to that visit.
       responses:
         '204':
           description: Successful Response
         '404':
-          description: No document with this ID
+          description: No document with this ID in this session
           content:
             application/json:
               schema:
@@ -140,12 +196,24 @@ paths:
       - search
       summary: Search Endpoint
       operationId: search_endpoint_api_search_post
+      parameters:
+      - name: x-session-id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Random UUID made by the browser once per visit. Scopes every document, search and
+            answer to that visit.
+          title: X-Session-Id
+        description: Random UUID made by the browser once per visit. Scopes every document, search and
+          answer to that visit.
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/SearchRequest'
-        required: true
       responses:
         '200':
           description: Successful Response
@@ -165,12 +233,24 @@ paths:
       - query
       summary: Query Endpoint
       operationId: query_endpoint_api_query_post
+      parameters:
+      - name: x-session-id
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Random UUID made by the browser once per visit. Scopes every document, search and
+            answer to that visit.
+          title: X-Session-Id
+        description: Random UUID made by the browser once per visit. Scopes every document, search and
+          answer to that visit.
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/AnswerRequest'
-        required: true
       responses:
         '200':
           description: Successful Response
@@ -312,6 +392,32 @@ components:
       - distance
       - text
       title: Citation
+    DocumentLimitDetail:
+      properties:
+        code:
+          type: string
+          const: document_limit_reached
+          title: Code
+          default: document_limit_reached
+        message:
+          type: string
+          title: Message
+        limit:
+          type: integer
+          title: Limit
+      type: object
+      required:
+      - message
+      - limit
+      title: DocumentLimitDetail
+    DocumentLimitResponse:
+      properties:
+        detail:
+          $ref: '#/components/schemas/DocumentLimitDetail'
+      type: object
+      required:
+      - detail
+      title: DocumentLimitResponse
     DocumentRead:
       properties:
         id:
@@ -359,6 +465,11 @@ components:
       title: DocumentRead
     DuplicateDocumentDetail:
       properties:
+        code:
+          type: string
+          const: duplicate_document
+          title: Code
+          default: duplicate_document
         message:
           type: string
           title: Message

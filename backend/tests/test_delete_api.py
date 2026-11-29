@@ -5,8 +5,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from queryrag.api import documents as documents_api
+from queryrag.api.dependencies import current_session_id
 from queryrag.database import get_db
 from queryrag.main import app
+
+SESSION_ID = uuid4()
 
 
 class FakeSession:
@@ -25,6 +28,7 @@ def session():
         yield fake
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[current_session_id] = lambda: SESSION_ID
     yield fake
     app.dependency_overrides.clear()
 
@@ -33,7 +37,9 @@ def test_delete_returns_204_and_commits(session, monkeypatch) -> None:
     document = SimpleNamespace(id=uuid4(), filename="report.pdf")
     deleted = []
 
-    monkeypatch.setattr(documents_api, "get_document", lambda db, doc_id: document)
+    monkeypatch.setattr(
+        documents_api, "get_document", lambda db, session_id, doc_id: document
+    )
     monkeypatch.setattr(
         documents_api, "delete_document", lambda db, doc: deleted.append(doc)
     )
@@ -47,7 +53,9 @@ def test_delete_returns_204_and_commits(session, monkeypatch) -> None:
 
 
 def test_delete_unknown_document_returns_404(session, monkeypatch) -> None:
-    monkeypatch.setattr(documents_api, "get_document", lambda db, doc_id: None)
+    monkeypatch.setattr(
+        documents_api, "get_document", lambda db, session_id, doc_id: None
+    )
     monkeypatch.setattr(documents_api, "delete_document", pytest.fail)
 
     response = TestClient(app).delete(f"/api/documents/{uuid4()}")

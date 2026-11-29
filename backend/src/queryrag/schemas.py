@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -96,7 +97,11 @@ class ErrorResponse(BaseModel):
     detail: str
 
 
+# Two different 409s on upload. "code" tells the frontend which one it got.
+
+
 class DuplicateDocumentDetail(BaseModel):
+    code: Literal["duplicate_document"] = "duplicate_document"
     message: str
     document_id: UUID
     status: str
@@ -104,3 +109,13 @@ class DuplicateDocumentDetail(BaseModel):
 
 class DuplicateDocumentResponse(BaseModel):
     detail: DuplicateDocumentDetail
+
+
+class DocumentLimitDetail(BaseModel):
+    code: Literal["document_limit_reached"] = "document_limit_reached"
+    message: str
+    limit: int
+
+
+class DocumentLimitResponse(BaseModel):
+    detail: DocumentLimitDetail
