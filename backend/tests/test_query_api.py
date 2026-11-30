@@ -28,7 +28,7 @@ SAMPLE_EVIDENCE = [
 
 
 class FakeGenerator:
-    def __init__(self, answer: str = "It preserves page provenance [1].") -> None:
+    def __init__(self, answer: str = "It preserves page provenance.") -> None:
         self.answer = answer
         self.calls = 0
 
@@ -45,6 +45,14 @@ class RateLimitedGenerator:
 class FailingGenerator:
     def generate(self, prompt: str) -> str:
         raise GenerationProviderError("Gemini returned HTTP 503")
+
+
+@pytest.fixture(autouse=True)
+def fake_embed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every text matches every other text: no model download in unit tests."""
+    monkeypatch.setattr(
+        query_api, "embed_texts", lambda texts: [[1.0, 0.0] for _ in texts]
+    )
 
 
 @pytest.fixture

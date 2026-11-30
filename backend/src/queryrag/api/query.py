@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from queryrag.api.dependencies import CurrentSessionID, DatabaseSession
 from queryrag.config import get_settings
-from queryrag.embeddings import embed_query
+from queryrag.embeddings import embed_query, embed_texts
 from queryrag.generation import (
     Evidence,
     GenerationProviderError,
@@ -78,6 +78,7 @@ def retrieve_evidence(
                 chunk_index=chunk.chunk_index,
                 text=chunk.text,
                 distance=distance,
+                embedding=tuple(float(x) for x in chunk.embedding),
             )
         )
 
@@ -119,7 +120,7 @@ def query_endpoint(
     )
 
     try:
-        return generate_grounded_answer(payload.query, evidence, generator)
+        return generate_grounded_answer(payload.query, evidence, generator, embed_texts)
     except ProviderRateLimitError as error:
         # Subclass of GenerationProviderError, so it must be caught first.
         logger.warning("Answer provider rate limited: %s", error)

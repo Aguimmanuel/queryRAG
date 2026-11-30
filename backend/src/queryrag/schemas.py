@@ -71,12 +71,16 @@ class Citation(BaseModel):
 class AnswerResponse(BaseModel):
     query: str
     answer: str = Field(
-        description="The answer, with [n] markers that match citations[].number"
+        description=(
+            "The answer, with [n] markers added by QueryRAG that match "
+            "citations[].number"
+        )
     )
     citations: list[Citation] = Field(
         description=(
-            "Sources the answer cites, sorted by number (empty when abstaining). "
-            "If the model gave no [n] markers, every source it was shown."
+            "Sources the answer cites, numbered in the order they first appear "
+            "(empty when abstaining). If no sentence matched a source closely, "
+            "the top search result."
         )
     )
     grounded: bool
