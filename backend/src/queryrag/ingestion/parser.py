@@ -4,6 +4,8 @@ from typing import Any
 import pymupdf
 import pymupdf4llm
 
+from queryrag.ingestion.cleaning import clean_page_text
+
 
 @dataclass(frozen=True)
 class ParsedPage:
@@ -38,7 +40,7 @@ def parse_pdf_bytes(
         parsed_pages.append(
             ParsedPage(
                 page_number=index + 1,
-                text=page_chunk.get("text", ""),
+                text=clean_page_text(page_chunk.get("text", "")),
                 metadata=metadata,
             )
         )

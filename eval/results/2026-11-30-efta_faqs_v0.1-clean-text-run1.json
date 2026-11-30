@@ -1,0 +1,246 @@
+[
+  {
+    "id": "q01",
+    "type": "direct",
+    "answerable": true,
+    "retrieved_pages": [
+      2,
+      6,
+      15,
+      2,
+      13
+    ],
+    "top_distance": 0.13331970969795282,
+    "retrieval_hit": true,
+    "cited_pages": [
+      2
+    ],
+    "citation_hit": true,
+    "inline_citation": true,
+    "abstained": false,
+    "abstention_correct": true,
+    "keyword_match": true,
+    "latency_ms": 2553.800304998731,
+    "answer": "Yes, person-to-person or \"P2P\" payments can be electronic fund transfers (EFTs) under Regulation E, provided that the P2P payment meets the definition of an EFT [1].",
+    "error": null
+  },
+  {
+    "id": "q02",
+    "type": "paraphrase",
+    "answerable": true,
+    "retrieved_pages": [
+      11,
+      11,
+      12,
+      13,
+      12
+    ],
+    "top_distance": 0.23974010470627494,
+    "retrieval_hit": true,
+    "cited_pages": [
+      12,
+      12
+    ],
+    "citation_hit": true,
+    "inline_citation": true,
+    "abstained": false,
+    "abstention_correct": true,
+    "keyword_match": true,
+    "latency_ms": 1073.9688550020219,
+    "answer": "Yes, when a third party fraudulently induces a consumer into sharing their account login information and then uses that information to make an electronic fund transfer (EFT) from the consumer's account, the transfer is considered an unauthorized EFT under Regulation E [3][5].",
+    "error": null
+  },
+  {
+    "id": "q03",
+    "type": "paraphrase",
+    "answerable": true,
+    "retrieved_pages": [
+      7,
+      12,
+      13,
+      13,
+      11
+    ],
+    "top_distance": 0.31339721003787335,
+    "retrieval_hit": true,
+    "cited_pages": [
+      13
+    ],
+    "citation_hit": true,
+    "inline_citation": true,
+    "abstained": false,
+    "abstention_correct": true,
+    "keyword_match": true,
+    "latency_ms": 1540.153616002499,
+    "answer": "No, a financial institution cannot use consumer behavior that may constitute negligence under state law, such as writing your PIN on a debit card or on a piece of paper kept with the card, to impose greater liability for unauthorized transfers than is permissible under Regulation E [3].",
+    "error": null
+  },
+  {
+    "id": "q04",
+    "type": "exact_identifier",
+    "answerable": true,
+    "retrieved_pages": [
+      4,
+      6,
+      15,
+      5,
+      5
+    ],
+    "top_distance": 0.14434581995010376,
+    "retrieval_hit": true,
+    "cited_pages": [
+      4
+    ],
+    "citation_hit": true,
+    "inline_citation": true,
+    "abstained": false,
+    "abstention_correct": true,
+    "keyword_match": true,
+    "latency_ms": 1035.6549380012439,
+    "answer": "Regulation E section 1005.2(i) defines a financial institution under EFTA and Regulation E [1].",
+    "error": null
+  },
+  {
+    "id": "q05",
+    "type": "exact_number",
+    "answerable": true,
+    "retrieved_pages": [
+      8,
+      9,
+      14,
+      8,
+      9
+    ],
+    "top_distance": 0.14393151664325543,
+    "retrieval_hit": true,
+    "cited_pages": [
+      8,
+      8
+    ],
+    "citation_hit": true,
+    "inline_citation": true,
+    "abstained": false,
+    "abstention_correct": true,
+    "keyword_match": true,
+    "latency_ms": 1021.1341140020522,
+    "answer": "A financial institution must report the results of its investigation within three business days after completing its investigation [1][4].",
+    "error": null
+  },
+  {
+    "id": "q06",
+    "type": "page_specific",
+    "answerable": true,
+    "retrieved_pages": [
+      8,
+      5,
+      7,
+      6,
+      13
+    ],
+    "top_distance": 0.22113473541347461,
+    "retrieval_hit": true,
+    "cited_pages": [
+      8
+    ],
+    "citation_hit": true,
+    "inline_citation": true,
+    "abstained": false,
+    "abstention_correct": true,
+    "keyword_match": true,
+    "latency_ms": 21275.38814500076,
+    "answer": "Under Regulation E, the term \u201cerror\u201d does not include the following kinds of consumer requests or inquiries:\n- A routine inquiry about the consumer's account balance [1].\n- A request for information for tax or other recordkeeping purposes [1].\n- A request for duplicate copies of documentation [1].",
+    "error": null
+  },
+  {
+    "id": "q07",
+    "type": "exact_identifier",
+    "answerable": true,
+    "retrieved_pages": [
+      9,
+      14,
+      14,
+      8,
+      10
+    ],
+    "top_distance": 0.2868279218673706,
+    "retrieval_hit": true,
+    "cited_pages": [],
+    "citation_hit": false,
+    "inline_citation": false,
+    "abstained": true,
+    "abstention_correct": false,
+    "keyword_match": false,
+    "latency_ms": 1077.2880130025442,
+    "answer": "Insufficient evidence in the indexed documents to answer that.",
+    "error": null
+  },
+  {
+    "id": "q08",
+    "type": "unanswerable_in_domain",
+    "answerable": false,
+    "retrieved_pages": [
+      9,
+      10,
+      8,
+      9,
+      7
+    ],
+    "top_distance": 0.3176621984042035,
+    "retrieval_hit": null,
+    "cited_pages": [],
+    "citation_hit": null,
+    "inline_citation": null,
+    "abstained": true,
+    "abstention_correct": true,
+    "keyword_match": null,
+    "latency_ms": 1166.8121539987624,
+    "answer": "Insufficient evidence in the indexed documents to answer that.",
+    "error": null
+  },
+  {
+    "id": "q09",
+    "type": "unanswerable_near_domain",
+    "answerable": false,
+    "retrieved_pages": [
+      2,
+      3,
+      3,
+      7,
+      2
+    ],
+    "top_distance": 0.36857877280052787,
+    "retrieval_hit": null,
+    "cited_pages": [],
+    "citation_hit": null,
+    "inline_citation": null,
+    "abstained": true,
+    "abstention_correct": true,
+    "keyword_match": null,
+    "latency_ms": 1027.612104997388,
+    "answer": "Insufficient evidence in the indexed documents to answer that.",
+    "error": null
+  },
+  {
+    "id": "q10",
+    "type": "unanswerable_off_domain",
+    "answerable": false,
+    "retrieved_pages": [
+      7,
+      4,
+      10,
+      8,
+      5
+    ],
+    "top_distance": 0.5849195122718811,
+    "retrieval_hit": null,
+    "cited_pages": [],
+    "citation_hit": null,
+    "inline_citation": null,
+    "abstained": true,
+    "abstention_correct": true,
+    "keyword_match": null,
+    "latency_ms": 95.40666600150871,
+    "answer": "Insufficient evidence in the indexed documents to answer that.",
+    "error": null
+  }
+]
