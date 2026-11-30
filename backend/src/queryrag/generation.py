@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from queryrag.attribution import EmbedFn, attribute_citations
 from queryrag.schemas import AnswerResponse, Citation
 
 INSUFFICIENT_EVIDENCE_MESSAGE = (
@@ -34,6 +35,9 @@ class Evidence:
     chunk_index: int
     text: str
     distance: float
+    # The chunk's stored embedding, reused to attach citations. None when the
+    # evidence did not come from the database (then the text is embedded).
+    embedding: tuple[float, ...] | None = None
 
 
 def filter_relevant_evidence(
@@ -47,6 +51,8 @@ def build_grounded_prompt(
     query: str,
     evidence: Sequence[Evidence],
 ) -> str:
+    # No [n] instructions here on purpose: asking the model for markers made it
+    # refuse answerable questions. queryrag.attribution adds them afterwards.
     context = "\n\n".join(
         (f"Source: {item.filename}, page {item.page_number}\nEvidence: {item.text}")
         for item in evidence
@@ -89,7 +95,13 @@ def generate_grounded_answer(
     query: str,
     evidence: Sequence[Evidence],
     generator: TextGenerator,
+    embed: EmbedFn,
 ) -> AnswerResponse:
+    """Ask the model, then attach [n] citations to its answer in code.
+
+    ``embed`` is the embedding function used to match answer sentences to
+    evidence (the app passes ``embed_texts``; tests pass a fake).
+    """
     if not evidence:
         return insufficient_evidence_response(query)
 
@@ -99,16 +111,26 @@ def generate_grounded_answer(
     if is_abstention_reply(answer):
         return insufficient_evidence_response(query)
 
+    stored = [e.embedding for e in evidence if e.embedding is not None]
+    evidence_vectors: Sequence[Sequence[float]] = (
+        stored if len(stored) == len(evidence) else embed([e.text for e in evidence])
+    )
+    answer, cited = attribute_citations(
+        answer, query, [e.text for e in evidence], evidence_vectors, embed
+    )
+
+    # Only the evidence the answer points at; "number" matches its [n] marker.
     citations = [
         Citation(
-            document_id=item.document_id,
-            filename=item.filename,
-            page_number=item.page_number,
-            chunk_index=item.chunk_index,
-            distance=item.distance,
-            text=item.text,
+            number=number,
+            document_id=evidence[position].document_id,
+            filename=evidence[position].filename,
+            page_number=evidence[position].page_number,
+            chunk_index=evidence[position].chunk_index,
+            distance=evidence[position].distance,
+            text=evidence[position].text,
         )
-        for item in evidence
+        for number, position in enumerate(cited, start=1)
     ]
 
     return AnswerResponse(

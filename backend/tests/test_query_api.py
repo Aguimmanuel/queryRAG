@@ -47,6 +47,14 @@ class FailingGenerator:
         raise GenerationProviderError("Gemini returned HTTP 503")
 
 
+@pytest.fixture(autouse=True)
+def fake_embed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every text matches every other text: no model download in unit tests."""
+    monkeypatch.setattr(
+        query_api, "embed_texts", lambda texts: [[1.0, 0.0] for _ in texts]
+    )
+
+
 @pytest.fixture
 def client():
     def override_get_db():
@@ -81,7 +89,8 @@ def test_query_returns_grounded_answer_with_citations(client, monkeypatch) -> No
     payload = response.json()
     assert payload["grounded"] is True
     assert payload["insufficient_evidence"] is False
-    assert payload["answer"] == "It preserves page provenance."
+    assert payload["answer"] == "It preserves page provenance [1]."
+    assert payload["citations"][0]["number"] == 1
     assert payload["citations"][0]["filename"] == "sample.pdf"
     assert payload["citations"][0]["page_number"] == 2
     assert generator.calls == 1
