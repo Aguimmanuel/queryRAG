@@ -1,3 +1,5 @@
+import logging
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
@@ -8,6 +10,11 @@ INSUFFICIENT_EVIDENCE_MESSAGE = (
     "Insufficient evidence in the indexed documents to answer that."
 )
 ABSTAIN_TOKEN = "INSUFFICIENT_EVIDENCE"
+
+# A citation marker: [2], or a list such as [1, 3], with any space before it.
+CITATION_MARKER = re.compile(r"(\s*)\[(\d+(?:\s*,\s*\d+)*)\]")
+
+logger = logging.getLogger("queryrag.generation")
 
 
 class GenerationProviderError(RuntimeError):
@@ -47,9 +54,10 @@ def build_grounded_prompt(
     query: str,
     evidence: Sequence[Evidence],
 ) -> str:
+    # Number the evidence from 1, so the model can point at it with [n].
     context = "\n\n".join(
-        (f"Source: {item.filename}, page {item.page_number}\nEvidence: {item.text}")
-        for item in evidence
+        f"[{number}] Source: {item.filename}, page {item.page_number}\n{item.text}"
+        for number, item in enumerate(evidence, start=1)
     )
 
     return f"""You answer questions using only the evidence below.
@@ -62,6 +70,9 @@ Rules:
 - If the evidence does not contain the information needed to answer,
   reply with exactly {ABSTAIN_TOKEN} and nothing else.
 - Do not invent facts.
+- After each sentence that uses the evidence, cite it with the evidence
+  number in square brackets, for example [1] or [1][3]. Cite only the
+  numbers shown below.
 
 User question:
 {query}
@@ -69,6 +80,39 @@ User question:
 Evidence:
 {context}
 """
+
+
+def normalize_citation_markers(
+    answer: str, evidence_count: int
+) -> tuple[str, list[int]]:
+    """Clean the model's [n] markers and return the numbers it really cited.
+
+    - "[1, 3]" becomes "[1][3]", so the frontend handles one simple format.
+    - Numbers that don't exist (e.g. [7] with 5 pieces of evidence) are
+      removed, so the answer never links to a source that isn't there.
+
+    Returns the cleaned answer and the cited numbers, sorted and unique.
+    """
+    cited: set[int] = set()
+
+    def replace(match: re.Match[str]) -> str:
+        space, numbers = match.group(1), match.group(2)
+        valid = [
+            number
+            for number in (int(part) for part in numbers.split(","))
+            if 1 <= number <= evidence_count
+        ]
+        cited.update(valid)
+
+        if not valid:
+            return ""  # drop the marker and the space before it
+
+        # Keep at most one space before the marker ("text [1]", not "text  [1]").
+        return (" " if space else "") + "".join(f"[{number}]" for number in valid)
+
+    cleaned = CITATION_MARKER.sub(replace, answer).strip()
+
+    return cleaned, sorted(cited)
 
 
 def is_abstention_reply(answer: str) -> bool:
@@ -99,16 +143,26 @@ def generate_grounded_answer(
     if is_abstention_reply(answer):
         return insufficient_evidence_response(query)
 
+    answer, cited_numbers = normalize_citation_markers(answer, len(evidence))
+
+    if not cited_numbers:
+        # The model answered but forgot the markers. Show every source it was
+        # given rather than none, and log it so the eval can catch a trend.
+        logger.warning("Answer has no valid [n] citation markers")
+        cited_numbers = list(range(1, len(evidence) + 1))
+
+    # Only the evidence the answer points at; "number" matches its [n] marker.
     citations = [
         Citation(
-            document_id=item.document_id,
-            filename=item.filename,
-            page_number=item.page_number,
-            chunk_index=item.chunk_index,
-            distance=item.distance,
-            text=item.text,
+            number=number,
+            document_id=evidence[number - 1].document_id,
+            filename=evidence[number - 1].filename,
+            page_number=evidence[number - 1].page_number,
+            chunk_index=evidence[number - 1].chunk_index,
+            distance=evidence[number - 1].distance,
+            text=evidence[number - 1].text,
         )
-        for item in evidence
+        for number in cited_numbers
     ]
 
     return AnswerResponse(

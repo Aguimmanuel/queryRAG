@@ -337,12 +337,14 @@ components:
         answer:
           type: string
           title: Answer
+          description: The answer, with [n] markers that match citations[].number
         citations:
           items:
             $ref: '#/components/schemas/Citation'
           type: array
           title: Citations
-          description: Evidence chunks given to the model (empty when abstaining)
+          description: Sources the answer cites, sorted by number (empty when abstaining). If the model
+            gave no [n] markers, every source it was shown.
         grounded:
           type: boolean
           title: Grounded
@@ -370,6 +372,11 @@ components:
       title: Body_upload_document_endpoint_api_documents_upload_post
     Citation:
       properties:
+        number:
+          type: integer
+          minimum: 1.0
+          title: Number
+          description: The n in the answer's [n] markers that point at this source
         document_id:
           type: string
           format: uuid
@@ -392,6 +399,7 @@ components:
           title: Text
       type: object
       required:
+      - number
       - document_id
       - filename
       - page_number

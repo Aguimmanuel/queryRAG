@@ -3,6 +3,7 @@
 from queryrag.evaluation import (
     EvalQuestion,
     error_result,
+    has_inline_citation,
     render_markdown,
     score_question,
     summarize,
@@ -198,3 +199,48 @@ def test_unanswerable_error_is_not_counted_as_abstention() -> None:
     assert failed.abstained is False
     assert failed.abstention_correct is False
     assert failed.retrieval_hit is None
+
+
+# --- Inline [n] citations -------------------------------------------------------
+
+
+def test_inline_citation_is_detected() -> None:
+    assert has_inline_citation("Yes, they can [1].") is True
+    assert has_inline_citation("Yes, under 1005.2(i).") is False
+
+
+def test_answer_without_marker_fails_inline_citation() -> None:
+    result = score_question(
+        make_question(),
+        search_payload([2]),
+        query_payload("Yes.", [2]),
+        latency_ms=1000,
+        filename=FILENAME,
+    )
+
+    assert result.inline_citation is False
+    assert summarize([result])["inline_citation"] == "0/1"
+
+
+def test_answer_with_marker_passes_inline_citation() -> None:
+    result = score_question(
+        make_question(),
+        search_payload([2]),
+        query_payload("Yes [1].", [2]),
+        latency_ms=1000,
+        filename=FILENAME,
+    )
+
+    assert result.inline_citation is True
+
+
+def test_unanswerable_question_has_no_inline_citation_score() -> None:
+    result = score_question(
+        make_question(answerable=False),
+        search_payload([]),
+        query_payload("Insufficient evidence.", [], insufficient=True),
+        latency_ms=10,
+        filename=FILENAME,
+    )
+
+    assert result.inline_citation is None

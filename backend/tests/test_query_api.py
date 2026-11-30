@@ -28,7 +28,7 @@ SAMPLE_EVIDENCE = [
 
 
 class FakeGenerator:
-    def __init__(self, answer: str = "It preserves page provenance.") -> None:
+    def __init__(self, answer: str = "It preserves page provenance [1].") -> None:
         self.answer = answer
         self.calls = 0
 
@@ -81,7 +81,8 @@ def test_query_returns_grounded_answer_with_citations(client, monkeypatch) -> No
     payload = response.json()
     assert payload["grounded"] is True
     assert payload["insufficient_evidence"] is False
-    assert payload["answer"] == "It preserves page provenance."
+    assert payload["answer"] == "It preserves page provenance [1]."
+    assert payload["citations"][0]["number"] == 1
     assert payload["citations"][0]["filename"] == "sample.pdf"
     assert payload["citations"][0]["page_number"] == 2
     assert generator.calls == 1

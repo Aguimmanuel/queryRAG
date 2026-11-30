@@ -6,6 +6,7 @@ unit-test and reusable from other runners (e.g. CI).
 """
 
 import json
+import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -39,6 +40,8 @@ class EvalResult:
     retrieval_hit: bool | None
     cited_pages: list[int]
     citation_hit: bool | None
+    # Does the answer contain at least one [n] marker? None if unanswerable.
+    inline_citation: bool | None
     abstained: bool
     abstention_correct: bool
     keyword_match: bool | None
@@ -75,6 +78,10 @@ def is_abstention(query_payload: dict[str, Any]) -> bool:
     return bool(query_payload["insufficient_evidence"])
 
 
+def has_inline_citation(answer: str) -> bool:
+    return re.search(r"\[\d+\]", answer) is not None
+
+
 def score_question(
     question: EvalQuestion,
     search_payload: dict[str, Any],
@@ -94,6 +101,7 @@ def score_question(
     if question.answerable:
         retrieval_hit = bool(expected & set(retrieved_pages))
         citation_hit = bool(expected & set(cited_pages))
+        inline_citation = has_inline_citation(answer)
         keyword_match = all(
             keyword.lower() in answer.lower() for keyword in question.expected_keywords
         )
@@ -101,6 +109,7 @@ def score_question(
     else:
         retrieval_hit = None
         citation_hit = None
+        inline_citation = None
         keyword_match = None
         abstention_correct = abstained
 
@@ -113,6 +122,7 @@ def score_question(
         retrieval_hit=retrieval_hit,
         cited_pages=cited_pages,
         citation_hit=citation_hit,
+        inline_citation=inline_citation,
         abstained=abstained,
         abstention_correct=abstention_correct,
         keyword_match=keyword_match,
@@ -145,6 +155,7 @@ def error_result(
         retrieval_hit=miss,
         cited_pages=[],
         citation_hit=miss,
+        inline_citation=miss,
         abstained=False,
         abstention_correct=False,
         keyword_match=miss,
@@ -173,6 +184,7 @@ def summarize(results: list[EvalResult]) -> dict[str, str]:
     return {
         "retrieval_hit": _rate([bool(r.retrieval_hit) for r in answerable]),
         "citation_hit": _rate([bool(r.citation_hit) for r in answerable]),
+        "inline_citation": _rate([bool(r.inline_citation) for r in answerable]),
         "keyword_match": _rate([bool(r.keyword_match) for r in answerable]),
         "answered_when_answerable": _rate([r.abstention_correct for r in answerable]),
         "abstained_when_unanswerable": _rate(
@@ -216,8 +228,9 @@ def render_markdown(
         "## Per question",
         "",
         "| ID | Type | Top distance | Retrieved pages | Retrieval | Cited pages "
-        "| Citation | Keywords | Abstained | Correct behaviour | Latency ms |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Citation | Inline [n] | Keywords | Abstained | Correct behaviour "
+        "| Latency ms |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
 
     for r in results:
@@ -225,7 +238,7 @@ def render_markdown(
         lines.append(
             f"| {r.id} | {r.type} | {distance} | {r.retrieved_pages} "
             f"| {_mark(r.retrieval_hit)} | {r.cited_pages} | {_mark(r.citation_hit)} "
-            f"| {_mark(r.keyword_match)} | {r.abstained} "
+            f"| {_mark(r.inline_citation)} | {_mark(r.keyword_match)} | {r.abstained} "
             f"| {_mark(r.abstention_correct)} | {r.latency_ms:.0f} |"
         )
 

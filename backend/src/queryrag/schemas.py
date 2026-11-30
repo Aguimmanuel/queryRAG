@@ -57,6 +57,9 @@ class AnswerRequest(BaseModel):
 
 
 class Citation(BaseModel):
+    number: int = Field(
+        ge=1, description="The n in the answer's [n] markers that point at this source"
+    )
     document_id: UUID
     filename: str
     page_number: int
@@ -67,9 +70,14 @@ class Citation(BaseModel):
 
 class AnswerResponse(BaseModel):
     query: str
-    answer: str
+    answer: str = Field(
+        description="The answer, with [n] markers that match citations[].number"
+    )
     citations: list[Citation] = Field(
-        description="Evidence chunks given to the model (empty when abstaining)"
+        description=(
+            "Sources the answer cites, sorted by number (empty when abstaining). "
+            "If the model gave no [n] markers, every source it was shown."
+        )
     )
     grounded: bool
     insufficient_evidence: bool = Field(
