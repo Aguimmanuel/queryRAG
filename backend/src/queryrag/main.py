@@ -1,7 +1,10 @@
+from pathlib import Path
+
 import psycopg
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from queryrag.api.documents import router as documents_router
 from queryrag.api.query import router as query_router
@@ -96,3 +99,23 @@ def ready() -> dict[str, str] | JSONResponse:
         "status": "ready",
         "database": "ok",
     }
+
+
+# A production build runs `npm run build` first. Check both the source tree and
+# the repo working directory, so this also works if the backend is installed.
+# Local backend-only tests can still import the API before the static frontend exists.
+frontend_candidates = (
+    Path(__file__).resolve().parents[3] / "frontend" / "out",
+    Path.cwd() / "frontend" / "out",
+    Path.cwd().parent / "frontend" / "out",
+)
+frontend_static_dir = next(
+    (candidate for candidate in frontend_candidates if candidate.is_dir()),
+    frontend_candidates[0],
+)
+if frontend_static_dir.is_dir():
+    app.mount(
+        "/",
+        StaticFiles(directory=str(frontend_static_dir), html=True),
+        name="frontend",
+    )

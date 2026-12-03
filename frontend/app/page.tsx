@@ -1,0 +1,527 @@
+"use client";
+
+import {
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  ApiError,
+  askQuestion,
+  deleteDocument,
+  listDocuments,
+  type AnswerResponse,
+  type DocumentRead,
+  uploadDocument,
+} from "../lib/api";
+import { splitCitationMarkers } from "../lib/citations";
+
+const MAX_DOCUMENTS = 3;
+
+type Feedback = {
+  tone: "success" | "error";
+  text: string;
+};
+
+type ChatMessage =
+  | { id: string; role: "user"; content: string }
+  | { id: string; role: "assistant"; result: AnswerResponse }
+  | { id: string; role: "assistant"; error: string };
+
+function describeError(error: unknown): string {
+  if (!(error instanceof ApiError)) {
+    return "Something went wrong. Please try again.";
+  }
+
+  if (error.retryAfterSeconds) {
+    return `${error.message} Try again in about ${error.retryAfterSeconds} seconds.`;
+  }
+
+  return error.message;
+}
+
+function DocumentIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+      <path d="M7 3.75h7l4.25 4.3v12.2H7z" />
+      <path d="M14 3.9v4.3h4.1M9.7 12h5.8M9.7 15.2h5.8" />
+    </svg>
+  );
+}
+
+function UploadIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+      <path d="M12 15.5V4.5M7.7 8.8 12 4.5l4.3 4.3M5 15.5v4h14v-4" />
+    </svg>
+  );
+}
+
+function ChevronIcon({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+      <path d={collapsed ? "m9 5 7 7-7 7" : "m15 5-7 7 7 7"} />
+    </svg>
+  );
+}
+
+function SendIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+      <path d="M4.5 7h15M9 7V4.5h6V7m2.2 0-.7 12H7.5L6.8 7M10 10.5v5.5m4-5.5v5.5" />
+    </svg>
+  );
+}
+
+function citationPreviewId(
+  messageId: string,
+  number: number,
+  lineIndex: number,
+  tokenIndex: number,
+) {
+  return `source-${messageId}-${number}-${lineIndex}-${tokenIndex}`;
+}
+
+function AnswerText({
+  messageId,
+  result,
+}: {
+  messageId: string;
+  result: AnswerResponse;
+}) {
+  const [openCitation, setOpenCitation] = useState<string | null>(null);
+  const citationsByNumber = new Map(
+    result.citations.map((citation) => [citation.number, citation]),
+  );
+
+  return (
+    <div className="answer-copy">
+      {result.answer.split(/\r?\n/).map((line, index) => {
+        if (!line.trim()) return <div className="answer-line-break" key={`break-${index}`} />;
+
+        const bullet = line.match(/^\s*[-*]\s+(.*)$/);
+        const tokens = splitCitationMarkers(bullet ? bullet[1] : line);
+
+        return (
+          <p
+            className={bullet ? "answer-line answer-line--bullet" : "answer-line"}
+            key={`${index}-${line.slice(0, 24)}`}
+          >
+            {tokens.map((token, tokenIndex) => {
+              if (token.kind === "text") return token.value;
+              const citation = citationsByNumber.get(token.number);
+              if (!citation) return `[${token.number}]`;
+
+              const previewId = citationPreviewId(
+                messageId,
+                token.number,
+                index,
+                tokenIndex,
+              );
+
+              return (
+                <span
+                  className={`citation-tooltip${openCitation === previewId ? " citation-tooltip--open" : ""}`}
+                  key={`citation-${token.number}-${tokenIndex}`}
+                >
+                  <button
+                    aria-describedby={previewId}
+                    aria-label={`Source ${token.number}: ${citation.filename}, page ${citation.page_number}`}
+                    className="inline-citation"
+                    onBlur={() => setOpenCitation(null)}
+                    onClick={(event) => {
+                      const shouldClose = openCitation === previewId;
+                      setOpenCitation(shouldClose ? null : previewId);
+                      if (shouldClose) event.currentTarget.blur();
+                    }}
+                    type="button"
+                  >
+                    [{token.number}]
+                  </button>
+                  <span className="citation-preview" id={previewId} role="tooltip">
+                    <span className="citation-preview-header">
+                      <span className="citation-preview-file">{citation.filename}</span>
+                      <span className="citation-preview-page">Page {citation.page_number}</span>
+                    </span>
+                    <span className="citation-preview-text">{citation.text}</span>
+                  </span>
+                </span>
+              );
+            })}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+function AssistantMessage({ message }: { message: ChatMessage }) {
+  if (message.role !== "assistant") return null;
+  if ("error" in message) return <p className="assistant-error">{message.error}</p>;
+
+  const result = message.result;
+
+  return (
+    <div className="assistant-message">
+      {result.insufficient_evidence && (
+        <p className="insufficient-label">Not enough evidence</p>
+      )}
+      <AnswerText messageId={message.id} result={result} />
+    </div>
+  );
+}
+
+export default function Home() {
+  const [sessionId, setSessionId] = useState("");
+  const sessionInitialized = useRef(false);
+  const messagesEnd = useRef<HTMLDivElement>(null);
+  const [documents, setDocuments] = useState<DocumentRead[]>([]);
+  const [loadingDocuments, setLoadingDocuments] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [libraryFeedback, setLibraryFeedback] = useState<Feedback | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [libraryCollapsed, setLibraryCollapsed] = useState(false);
+  const [deletingDocument, setDeletingDocument] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [question, setQuestion] = useState("");
+  const [asking, setAsking] = useState(false);
+
+  // The ID stays in memory; refreshing starts a new session.
+  useEffect(() => {
+    if (sessionInitialized.current) return;
+    sessionInitialized.current = true;
+    setSessionId(window.crypto.randomUUID());
+  }, []);
+
+  const refreshDocuments = useCallback(
+    async (id: string, showLoading: boolean) => {
+      if (showLoading) setLoadingDocuments(true);
+      setLoadError(null);
+
+      try {
+        setDocuments(await listDocuments(id));
+      } catch (error) {
+        setLoadError(describeError(error));
+      } finally {
+        if (showLoading) setLoadingDocuments(false);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (sessionId) void refreshDocuments(sessionId, true);
+  }, [sessionId, refreshDocuments]);
+
+  useEffect(() => {
+    messagesEnd.current?.scrollIntoView({ block: "end" });
+  }, [messages, asking]);
+
+  const readyDocuments = documents.filter(
+    (document) => document.status.toLowerCase() === "indexed",
+  );
+  const canUpload = Boolean(sessionId) && documents.length < MAX_DOCUMENTS && !uploading;
+
+  async function uploadFile(file: File) {
+    if (uploading) return;
+    setLibraryFeedback(null);
+
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      setLibraryFeedback({ tone: "error", text: "Choose a PDF file." });
+      return;
+    }
+
+    if (file.size === 0) {
+      setLibraryFeedback({ tone: "error", text: "That PDF is empty." });
+      return;
+    }
+
+    if (documents.length >= MAX_DOCUMENTS) {
+      setLibraryFeedback({
+        tone: "error",
+        text: `Library limit reached (${MAX_DOCUMENTS}).`,
+      });
+      return;
+    }
+
+    if (!sessionId) {
+      setLibraryFeedback({ tone: "error", text: "The workspace is still starting." });
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const uploaded = await uploadDocument(sessionId, file);
+      setLibraryFeedback({
+        tone: "success",
+        text: `Added · ${uploaded.page_count} pages`,
+      });
+      await refreshDocuments(sessionId, false);
+    } catch (error) {
+      setLibraryFeedback({ tone: "error", text: describeError(error) });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (file) void uploadFile(file);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    if (canUpload) setDragActive(true);
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    const nextTarget = event.relatedTarget;
+    if (!nextTarget || !event.currentTarget.contains(nextTarget as Node)) {
+      setDragActive(false);
+    }
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragActive(false);
+    const file = event.dataTransfer.files[0];
+    if (file) void uploadFile(file);
+  }
+
+  async function handleDelete(document: DocumentRead) {
+    if (!window.confirm(`Delete “${document.filename}”?`) || !sessionId) return;
+
+    setDeletingDocument(document.id);
+    setLibraryFeedback(null);
+
+    try {
+      await deleteDocument(sessionId, document.id);
+      setDocuments((current) => current.filter((item) => item.id !== document.id));
+      setLibraryFeedback({ tone: "success", text: "Deleted." });
+    } catch (error) {
+      setLibraryFeedback({ tone: "error", text: describeError(error) });
+    } finally {
+      setDeletingDocument(null);
+    }
+  }
+
+  async function handleSend(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const content = question.trim();
+    if (!content || !sessionId || readyDocuments.length === 0 || asking) return;
+
+    const userMessage: ChatMessage = {
+      id: window.crypto.randomUUID(),
+      role: "user",
+      content,
+    };
+    setMessages((current) => [...current, userMessage]);
+    setQuestion("");
+    setAsking(true);
+
+    try {
+      const result = await askQuestion(sessionId, content);
+      setMessages((current) => [
+        ...current,
+        { id: window.crypto.randomUUID(), role: "assistant", result },
+      ]);
+    } catch (error) {
+      setMessages((current) => [
+        ...current,
+        { id: window.crypto.randomUUID(), role: "assistant", error: describeError(error) },
+      ]);
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.currentTarget.form?.requestSubmit();
+    }
+  }
+
+  return (
+    <main className="app-shell">
+      <header className="topbar">
+        <a aria-label="QueryRAG" className="brand" href="/">
+          <span className="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 28 28">
+              <path d="M6 5.5h11l5 5v12H6z" />
+              <path d="M17 5.8v5h4.8M9.5 15h8.8M9.5 18.5h6" />
+            </svg>
+          </span>
+          <span className="brand-name">QueryRAG</span>
+        </a>
+      </header>
+
+      <div className={`workspace${libraryCollapsed ? " workspace--collapsed" : ""}`}>
+        <aside aria-label="Document library" className="library-panel">
+          <div className="library-heading">
+            {!libraryCollapsed && <h2>Library</h2>}
+            <button
+              aria-expanded={!libraryCollapsed}
+              aria-label={libraryCollapsed ? "Expand library" : "Collapse library"}
+              className="icon-button collapse-button"
+              onClick={() => setLibraryCollapsed((current) => !current)}
+              title={libraryCollapsed ? "Expand library" : "Collapse library"}
+              type="button"
+            >
+              <ChevronIcon collapsed={libraryCollapsed} />
+            </button>
+          </div>
+
+          {!libraryCollapsed && (
+            <div className="library-content">
+              <div
+                aria-busy={uploading}
+                className={`drop-zone${dragActive ? " drop-zone--active" : ""}`}
+                onDragLeave={handleDragLeave}
+                onDragOver={handleDragOver}
+                onDrop={handleDrop}
+              >
+                <UploadIcon />
+                <strong>Drag file here to add them to your library</strong>
+                <label htmlFor="document-upload">Or choose your file</label>
+                <input
+                  accept="application/pdf,.pdf"
+                  className="visually-hidden"
+                  disabled={!canUpload}
+                  id="document-upload"
+                  onChange={handleFileChange}
+                  type="file"
+                />
+                {uploading && <span className="upload-status">Adding PDF…</span>}
+              </div>
+
+              <div className="document-heading">
+                <span>Documents</span>
+                <span className="count-pill">{documents.length}/{MAX_DOCUMENTS}</span>
+              </div>
+
+              {libraryFeedback && (
+                <p
+                  className={`feedback feedback--${libraryFeedback.tone}`}
+                  role={libraryFeedback.tone === "error" ? "alert" : "status"}
+                >
+                  {libraryFeedback.text}
+                </p>
+              )}
+
+              {loadingDocuments ? (
+                <div aria-live="polite" className="library-state"><span className="spinner" /></div>
+              ) : loadError ? (
+                <div className="load-error" role="alert">
+                  <span>{loadError}</span>
+                  <button
+                    className="text-button"
+                    onClick={() => void refreshDocuments(sessionId, true)}
+                    type="button"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : (
+                <ul className="document-list">
+                  {documents.map((document) => {
+                    const status = document.status.toLowerCase();
+                    const isDeleting = deletingDocument === document.id;
+
+                    return (
+                      <li className="document-item" key={document.id}>
+                        <span className="document-icon" aria-hidden="true"><DocumentIcon /></span>
+                        <div className="document-info">
+                          <p className="document-name" title={document.filename}>{document.filename}</p>
+                          <span className={`document-status document-status--${status}`}>
+                            <span className="status-dot" />
+                            {status === "indexed" ? "Ready" : status}
+                          </span>
+                        </div>
+                        <button
+                          aria-label={`Delete ${document.filename}`}
+                          className="icon-button delete-button"
+                          disabled={isDeleting}
+                          onClick={() => void handleDelete(document)}
+                          title="Delete document"
+                          type="button"
+                        >
+                          {isDeleting ? <span className="spinner" /> : <TrashIcon />}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              <p className="library-note">
+                Temporary session · refresh starts fresh · 60-minute cleanup. Selected passages go to the configured AI provider; avoid sensitive PDFs.
+              </p>
+            </div>
+          )}
+        </aside>
+
+        <section aria-label="Chat" className="chat-panel">
+          <div aria-label="Conversation" className="message-list" role="log">
+            {messages.map((message) => (
+              <div
+                className={`message-row message-row--${message.role}`}
+                key={message.id}
+              >
+                {message.role === "user" ? (
+                  <div className="user-message">{message.content}</div>
+                ) : (
+                  <AssistantMessage message={message} />
+                )}
+              </div>
+            ))}
+            {asking && (
+              <div aria-label="Searching documents" className="message-row message-row--assistant" role="status">
+                <span className="spinner" />
+              </div>
+            )}
+            <div ref={messagesEnd} />
+          </div>
+
+          <form className="composer" onSubmit={handleSend}>
+            <label className="visually-hidden" htmlFor="chat-input">Message your documents</label>
+            <textarea
+              disabled={readyDocuments.length === 0 || asking || !sessionId}
+              id="chat-input"
+              maxLength={2000}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={handleComposerKeyDown}
+              placeholder={readyDocuments.length ? "Message your documents…" : "Add a PDF to start"}
+              rows={1}
+              value={question}
+            />
+            <button
+              aria-label="Send message"
+              className="send-button"
+              disabled={!question.trim() || readyDocuments.length === 0 || asking || !sessionId}
+              type="submit"
+            >
+              <SendIcon />
+            </button>
+          </form>
+        </section>
+      </div>
+    </main>
+  );
+}

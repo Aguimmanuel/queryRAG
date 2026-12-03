@@ -1,0 +1,29 @@
+{
+  "name": "queryrag-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "NEXT_TELEMETRY_DISABLED=1 next dev --hostname 0.0.0.0",
+    "build": "NEXT_TELEMETRY_DISABLED=1 next build",
+    "api:types": "openapi-typescript ../docs/api/openapi.yaml --output lib/api.generated.ts",
+    "api:types:check": "npm run api:types && git diff --exit-code -- lib/api.generated.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "next": "16.5.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  }
+}

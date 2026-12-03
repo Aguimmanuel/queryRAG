@@ -1,8 +1,8 @@
 # Runs on every push to main or develop, and on every pull request into them.
 # Two jobs run side by side:
 #   lint   - ruff (style + likely bugs), ruff format check, mypy (type hints). No database.
-#   pytest - the full test suite against a real PostgreSQL + pgvector database,
-# the same image as local-db/docker-compose.yml, so the integration tests run too.
+#   pytest - frontend type generation/unit/build checks, then the full backend suite
+# against a real PostgreSQL + pgvector database (the same image as local-db/docker-compose.yml).
 name: tests
 
 on:
@@ -82,6 +82,35 @@ jobs:
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Check generated API types
+        working-directory: frontend
+        run: npm run api:types:check
+
+      - name: Test frontend helpers
+        working-directory: frontend
+        run: npm test
+
+      - name: Typecheck frontend
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Build the static frontend
+        working-directory: frontend
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
 
       - name: Install uv
         uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
