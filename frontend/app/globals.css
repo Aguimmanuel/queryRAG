@@ -559,8 +559,14 @@ button:disabled {
   height: 4px;
 }
 
-.inline-citation {
+.citation-tooltip {
+  position: relative;
+  display: inline-flex;
   margin: 0 1px;
+  vertical-align: baseline;
+}
+
+.inline-citation {
   padding: 1px 5px 2px;
   border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
   border-radius: 5px;
@@ -568,83 +574,79 @@ button:disabled {
   color: var(--accent);
   font-size: 0.78em;
   font-weight: 700;
-  text-decoration: none;
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .inline-citation:hover {
   text-decoration: underline;
 }
 
-.sources-block {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+.citation-preview {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 8px);
+  left: 0;
+  display: block;
+  width: min(320px, calc(100vw - 40px));
+  max-height: min(260px, 45vh);
+  overflow: auto;
+  padding: 11px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity 120ms ease, transform 120ms ease, visibility 120ms ease;
+  visibility: hidden;
 }
 
-.source-card {
-  width: min(100%, 320px);
-  scroll-margin-top: 16px;
-  padding: 10px 11px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--surface-soft);
+.citation-tooltip:hover > .citation-preview,
+.citation-tooltip:focus-within > .citation-preview,
+.citation-tooltip--open > .citation-preview {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+  visibility: visible;
 }
 
-.source-card:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.source-card-header {
+.citation-preview-header {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
   min-width: 0;
-  margin-bottom: 6px;
+  margin-bottom: 7px;
 }
 
-.source-number {
-  display: inline-flex;
-  min-width: 28px;
-  height: 22px;
-  align-items: center;
-  justify-content: center;
-  padding: 0 5px;
-  border-radius: 6px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 0.68rem;
-  font-weight: 720;
-}
-
-.source-file {
+.citation-preview-file {
   overflow: hidden;
   flex: 1 1 auto;
   color: var(--text);
-  font-size: 0.72rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.source-page {
+.citation-preview-page {
+  flex: 0 0 auto;
   color: var(--muted);
-  font-size: 0.69rem;
+  font-size: 0.7rem;
   white-space: nowrap;
 }
 
-.source-card p {
+.citation-preview-text {
   display: -webkit-box;
   overflow: hidden;
-  margin: 0;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.78rem;
   line-height: 1.5;
   white-space: pre-wrap;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 5;
 }
 
 .composer {

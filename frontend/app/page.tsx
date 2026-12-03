@@ -86,8 +86,13 @@ function TrashIcon() {
   );
 }
 
-function sourceId(messageId: string, number: number) {
-  return `source-${messageId}-${number}`;
+function citationPreviewId(
+  messageId: string,
+  number: number,
+  lineIndex: number,
+  tokenIndex: number,
+) {
+  return `source-${messageId}-${number}-${lineIndex}-${tokenIndex}`;
 }
 
 function AnswerText({
@@ -97,7 +102,10 @@ function AnswerText({
   messageId: string;
   result: AnswerResponse;
 }) {
-  const citationNumbers = new Set(result.citations.map((citation) => citation.number));
+  const [openCitation, setOpenCitation] = useState<string | null>(null);
+  const citationsByNumber = new Map(
+    result.citations.map((citation) => [citation.number, citation]),
+  );
 
   return (
     <div className="answer-copy">
@@ -114,17 +122,43 @@ function AnswerText({
           >
             {tokens.map((token, tokenIndex) => {
               if (token.kind === "text") return token.value;
-              if (!citationNumbers.has(token.number)) return `[${token.number}]`;
+              const citation = citationsByNumber.get(token.number);
+              if (!citation) return `[${token.number}]`;
+
+              const previewId = citationPreviewId(
+                messageId,
+                token.number,
+                index,
+                tokenIndex,
+              );
 
               return (
-                <a
-                  aria-label={`View source ${token.number}`}
-                  className="inline-citation"
-                  href={`#${sourceId(messageId, token.number)}`}
+                <span
+                  className={`citation-tooltip${openCitation === previewId ? " citation-tooltip--open" : ""}`}
                   key={`citation-${token.number}-${tokenIndex}`}
                 >
-                  [{token.number}]
-                </a>
+                  <button
+                    aria-describedby={previewId}
+                    aria-label={`Source ${token.number}: ${citation.filename}, page ${citation.page_number}`}
+                    className="inline-citation"
+                    onBlur={() => setOpenCitation(null)}
+                    onClick={(event) => {
+                      const shouldClose = openCitation === previewId;
+                      setOpenCitation(shouldClose ? null : previewId);
+                      if (shouldClose) event.currentTarget.blur();
+                    }}
+                    type="button"
+                  >
+                    [{token.number}]
+                  </button>
+                  <span className="citation-preview" id={previewId} role="tooltip">
+                    <span className="citation-preview-header">
+                      <span className="citation-preview-file">{citation.filename}</span>
+                      <span className="citation-preview-page">Page {citation.page_number}</span>
+                    </span>
+                    <span className="citation-preview-text">{citation.text}</span>
+                  </span>
+                </span>
               );
             })}
           </p>
@@ -146,27 +180,6 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
         <p className="insufficient-label">Not enough evidence</p>
       )}
       <AnswerText messageId={message.id} result={result} />
-
-      {result.citations.length > 0 && (
-        <section aria-label="Sources" className="sources-block">
-          {result.citations.map((citation) => (
-            <article
-              aria-label={`Source ${citation.number}: ${citation.filename}, page ${citation.page_number}`}
-              className="source-card"
-              id={sourceId(message.id, citation.number)}
-              key={`${citation.number}-${citation.document_id}-${citation.chunk_index}`}
-              tabIndex={-1}
-            >
-              <div className="source-card-header">
-                <span className="source-number">[{citation.number}]</span>
-                <span className="source-file">{citation.filename}</span>
-                <span className="source-page">Page {citation.page_number}</span>
-              </div>
-              <p>{citation.text}</p>
-            </article>
-          ))}
-        </section>
-      )}
     </div>
   );
 }
