@@ -12,6 +12,7 @@ node_modules/
 out/
 dist/
 coverage/
+*.tsbuildinfo
 
 .pytest_cache/
 .mypy_cache/
