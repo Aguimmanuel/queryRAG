@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     database_url: str | None = None
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_embedding_model: str = "gemini-embedding-001"
     # Optional second model used only when the primary is rate-limited.
     gemini_fallback_model: str | None = None
     max_evidence_distance: float = 0.5

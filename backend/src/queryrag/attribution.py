@@ -9,9 +9,9 @@ decides WHICH evidence each sentence came from.
 How: every answer sentence is scored against every evidence chunk with two
 signals, like hybrid search:
 
-- meaning: cosine similarity of embeddings (the same local model used for
-  search; chunk vectors are reused from the database, so only the short
-  answer sentences are embedded and there is no extra API call);
+- meaning: cosine similarity of embeddings (the same Gemini embedding model
+  used for search; chunk vectors are reused from the database, so only the
+  short answer sentences need new embeddings);
 - exact words: the share of the sentence's key words found in the chunk.
   Embeddings blur exact facts: "Within three business days." scored a
   page that never says "three business days" slightly higher than the page

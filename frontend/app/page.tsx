@@ -40,7 +40,7 @@ const UPLOAD_PHASE_LABELS: Record<UploadPhase, string> = {
   queued: "Starting indexing…",
   parsing: "Reading PDF…",
   chunking: "Splitting into chunks…",
-  loading_model: "Preparing the embedding model…",
+  loading_model: "Preparing embedding requests…",
   embedding: "Indexing document chunks…",
   storing: "Saving indexed content…",
   complete: "Indexing complete",
@@ -118,7 +118,7 @@ function TrashIcon() {
 
 function setThemeColor(theme: Theme) {
   const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (themeColor) themeColor.content = theme === "dark" ? "#090909" : "#FFFFFF";
+  if (themeColor) themeColor.content = theme === "dark" ? "#000000" : "#FFFFFF";
 }
 
 function ThemeIcon({ theme }: { theme: Theme }) {

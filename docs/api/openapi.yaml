@@ -221,6 +221,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SearchResponse'
+        '429':
+          description: Gemini embeddings rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Gemini embeddings failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: Validation Error
           content:
@@ -259,14 +271,14 @@ paths:
               schema:
                 $ref: '#/components/schemas/AnswerResponse'
         '429':
-          description: The answer provider is rate limited; retry after the number of seconds in the Retry-After
+          description: An AI provider is rate limited; retry after the number of seconds in the Retry-After
             header
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '502':
-          description: The answer provider failed after retries
+          description: An AI provider failed after retries
           content:
             application/json:
               schema:

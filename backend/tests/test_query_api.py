@@ -51,7 +51,7 @@ class FailingGenerator:
 def fake_embed(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every text matches every other text: no model download in unit tests."""
     monkeypatch.setattr(
-        query_api, "embed_texts", lambda texts: [[1.0, 0.0] for _ in texts]
+        query_api, "embed_queries", lambda texts: [[1.0, 0.0] for _ in texts]
     )
 
 

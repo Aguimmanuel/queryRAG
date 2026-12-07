@@ -42,8 +42,8 @@ def test_store_document_chunks_with_embeddings(db_session_id) -> None:
         ]
 
         embeddings = [
-            [0.1] * 384,
-            [0.2] * 384,
+            [0.1] * 768,
+            [0.2] * 768,
         ]
 
         stored_chunks = create_document_chunks(
@@ -61,7 +61,7 @@ def test_store_document_chunks_with_embeddings(db_session_id) -> None:
         database_chunks = list(database.scalars(statement).all())
 
         assert len(database_chunks) == 2
-        assert all(len(chunk.embedding) == 384 for chunk in database_chunks)
+        assert all(len(chunk.embedding or []) == 768 for chunk in database_chunks)
         assert {chunk.page_number for chunk in database_chunks} == {1, 2}
 
     finally:

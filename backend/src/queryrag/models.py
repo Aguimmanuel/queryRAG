@@ -160,9 +160,10 @@ class DocumentChunk(Base):
         nullable=False,
     )
 
-    embedding: Mapped[list[float]] = mapped_column(
-        Vector(384),
-        nullable=False,
+    embedding: Mapped[list[float] | None] = mapped_column(
+        "embedding_768",
+        Vector(768),
+        nullable=True,
     )
 
     created_at: Mapped[datetime] = mapped_column(

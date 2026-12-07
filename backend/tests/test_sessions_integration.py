@@ -22,7 +22,7 @@ from queryrag.models import Document, DocumentChunk, UserSession
 pytestmark = pytest.mark.integration
 
 # Every fake chunk and the fake query share one vector, so search finds them all.
-VECTOR = [1.0] + [0.0] * 383
+VECTOR = [1.0] + [0.0] * 767
 
 
 @pytest.fixture(autouse=True)

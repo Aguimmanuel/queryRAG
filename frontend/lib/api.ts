@@ -47,7 +47,7 @@ export function friendlyErrorMessage(status: number, body: unknown): string {
   }
   if (status === 429 && typeof detail === "string") return detail;
   if (status === 429) return "The AI provider is busy. Please wait a moment and try again.";
-  if (status === 502) return "The answer provider did not respond. Please try again.";
+  if (status === 502) return "The AI service did not respond. Please try again.";
   if (status === 503) return "Answer generation is not configured right now.";
   if (status === 404) return "That document is no longer in this workspace.";
 

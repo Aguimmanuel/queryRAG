@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from queryrag.api.dependencies import CurrentSessionID, DatabaseSession
 from queryrag.config import get_settings
-from queryrag.embeddings import embed_query, embed_texts
+from queryrag.embeddings import embed_queries, embed_query
 from queryrag.generation import (
     Evidence,
     GenerationProviderError,
@@ -18,6 +18,10 @@ from queryrag.generation import (
 )
 from queryrag.models import Document
 from queryrag.providers.gemini import create_gemini_generator
+from queryrag.providers.gemini_embeddings import (
+    GeminiEmbeddingError,
+    GeminiEmbeddingRateLimitError,
+)
 from queryrag.repositories.chunks import search_document_chunks
 from queryrag.schemas import AnswerRequest, AnswerResponse, ErrorResponse
 
@@ -78,7 +82,11 @@ def retrieve_evidence(
                 chunk_index=chunk.chunk_index,
                 text=chunk.text,
                 distance=distance,
-                embedding=tuple(float(x) for x in chunk.embedding),
+                embedding=(
+                    tuple(float(x) for x in chunk.embedding)
+                    if chunk.embedding is not None
+                    else None
+                ),
             )
         )
 
@@ -92,13 +100,13 @@ def retrieve_evidence(
         429: {
             "model": ErrorResponse,
             "description": (
-                "The answer provider is rate limited; retry after the "
-                "number of seconds in the Retry-After header"
+                "An AI provider is rate limited; retry after the number of "
+                "seconds in the Retry-After header"
             ),
         },
         502: {
             "model": ErrorResponse,
-            "description": "The answer provider failed after retries",
+            "description": "An AI provider failed after retries",
         },
         503: {
             "model": ErrorResponse,
@@ -112,15 +120,26 @@ def query_endpoint(
     session_id: CurrentSessionID,
     generator: Annotated[TextGenerator, Depends(get_text_generator)],
 ) -> AnswerResponse:
-    evidence = filter_relevant_evidence(
-        retrieve_evidence(
-            database, payload.query, payload.limit, session_id=session_id
-        ),
-        get_settings().max_evidence_distance,
-    )
-
     try:
-        return generate_grounded_answer(payload.query, evidence, generator, embed_texts)
+        evidence = filter_relevant_evidence(
+            retrieve_evidence(
+                database, payload.query, payload.limit, session_id=session_id
+            ),
+            get_settings().max_evidence_distance,
+        )
+        return generate_grounded_answer(
+            payload.query,
+            evidence,
+            generator,
+            embed_queries,
+        )
+    except GeminiEmbeddingRateLimitError as error:
+        logger.warning("Gemini embeddings rate limited: %s", error)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=RATE_LIMIT_MESSAGE,
+            headers={"Retry-After": str(RATE_LIMIT_RETRY_AFTER_SECONDS)},
+        ) from error
     except ProviderRateLimitError as error:
         # Subclass of GenerationProviderError, so it must be caught first.
         logger.warning("Answer provider rate limited: %s", error)
@@ -128,6 +147,12 @@ def query_endpoint(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail=RATE_LIMIT_MESSAGE,
             headers={"Retry-After": str(RATE_LIMIT_RETRY_AFTER_SECONDS)},
+        ) from error
+    except GeminiEmbeddingError as error:
+        logger.warning("Gemini embeddings failed: %s", error)
+        raise HTTPException(
+            status_code=502,
+            detail="The embedding service failed. Please try again.",
         ) from error
     except GenerationProviderError as error:
         logger.warning("Answer provider failed: %s", error)
