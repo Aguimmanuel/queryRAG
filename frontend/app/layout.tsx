@@ -5,14 +5,11 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "QueryRAG — Ask your documents",
   description:
-    "A temporary, citation-first workspace for asking questions about your PDFs.",
+    "A temporary workspace to ask questions about your PDFs, with source citations.",
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f6f8" },
-    { media: "(prefers-color-scheme: dark)", color: "#11151b" },
-  ],
+  themeColor: "#FFFFFF",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

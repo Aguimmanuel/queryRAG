@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     File,
     HTTPException,
     Response,
@@ -17,7 +18,8 @@ from queryrag.config import get_settings
 from queryrag.ingestion.service import (
     DocumentLimitError,
     DuplicateDocumentError,
-    ingest_pdf,
+    create_ingestion_document,
+    run_ingestion_job,
 )
 from queryrag.models import Document
 from queryrag.repositories.documents import (
@@ -94,8 +96,8 @@ UPLOAD_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
     415: {"model": ErrorResponse, "description": "The file is not a PDF"},
     422: {
         "description": (
-            "The PDF could not be processed (detail is a string), "
-            "or the request is invalid, e.g. no file sent (detail is a list)"
+            "The request is invalid, e.g. no file was sent; PDF processing "
+            "errors are reported by the document status endpoint"
         ),
         "content": {
             "application/json": {
@@ -114,11 +116,12 @@ UPLOAD_ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
 @router.post(
     "/upload",
     response_model=UploadResponse,
-    status_code=status.HTTP_201_CREATED,
+    status_code=status.HTTP_202_ACCEPTED,
     responses=UPLOAD_ERROR_RESPONSES,
 )
 def upload_document_endpoint(
     file: Annotated[UploadFile, File()],
+    background_tasks: BackgroundTasks,
     database: DatabaseSession,
     session_id: CurrentSessionID,
 ) -> UploadResponse:
@@ -145,14 +148,14 @@ def upload_document_endpoint(
             detail="Only PDF files are supported",
         )
 
-    # Check 1 (fast): is this fingerprint already stored in this session?
+    # Fast duplicate check, followed by the database's unique constraint to
+    # close the race between simultaneous uploads.
     existing = get_document_by_hash(database, session_id, sha256(pdf_bytes).hexdigest())
-
     if existing is not None:
         raise duplicate_conflict(existing.id, existing.status)
 
     try:
-        result = ingest_pdf(
+        document = create_ingestion_document(
             database,
             session_id=session_id,
             filename=filename,
@@ -161,21 +164,18 @@ def upload_document_endpoint(
     except DocumentLimitError as full:
         raise limit_conflict(full.limit) from full
     except DuplicateDocumentError as duplicate:
-        # Check 2 (guaranteed): the database's UNIQUE constraint caught a race.
         raise duplicate_conflict(duplicate.document_id, duplicate.status) from duplicate
-    except Exception as error:
-        logger.warning("Ingestion failed for %s: %s", filename, error)
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="The PDF could not be processed",
-        ) from error
+
+    # The job gets its own database session after the response is sent. Its
+    # progress is persisted on the document for the GET /documents/{id} poll.
+    background_tasks.add_task(run_ingestion_job, document.id, pdf_bytes)
 
     return UploadResponse(
-        document_id=result.document_id,
+        document_id=document.id,
         filename=filename,
-        status="indexed",
-        page_count=result.page_count,
-        chunk_count=result.chunk_count,
+        status=document.status,
+        progress=document.progress,
+        progress_stage=document.progress_stage,
     )
 
 

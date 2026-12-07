@@ -18,10 +18,33 @@ import {
   type AnswerResponse,
   type DocumentRead,
   uploadDocument,
+  waitForDocumentIndexing,
 } from "../lib/api";
 import { splitCitationMarkers } from "../lib/citations";
 
 const MAX_DOCUMENTS = 3;
+
+type Theme = "light" | "dark";
+type UploadPhase =
+  | "queued"
+  | "parsing"
+  | "chunking"
+  | "loading_model"
+  | "embedding"
+  | "storing"
+  | "complete"
+  | "failed";
+
+const UPLOAD_PHASE_LABELS: Record<UploadPhase, string> = {
+  queued: "Starting indexing…",
+  parsing: "Reading PDF…",
+  chunking: "Splitting into chunks…",
+  loading_model: "Preparing the embedding model…",
+  embedding: "Indexing document chunks…",
+  storing: "Saving indexed content…",
+  complete: "Indexing complete",
+  failed: "Indexing failed",
+};
 
 type Feedback = {
   tone: "success" | "error";
@@ -32,6 +55,12 @@ type ChatMessage =
   | { id: string; role: "user"; content: string }
   | { id: string; role: "assistant"; result: AnswerResponse }
   | { id: string; role: "assistant"; error: string };
+
+function toUploadPhase(stage: string): UploadPhase {
+  return Object.prototype.hasOwnProperty.call(UPLOAD_PHASE_LABELS, stage)
+    ? (stage as UploadPhase)
+    : "parsing";
+}
 
 function describeError(error: unknown): string {
   if (!(error instanceof ApiError)) {
@@ -86,6 +115,54 @@ function TrashIcon() {
   );
 }
 
+function setThemeColor(theme: Theme) {
+  const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (themeColor) themeColor.content = theme === "dark" ? "#090909" : "#FFFFFF";
+}
+
+function ThemeIcon({ theme }: { theme: Theme }) {
+  return theme === "light" ? (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+      <path d="M20.2 15.2A8.2 8.2 0 0 1 8.8 3.8 8.3 8.3 0 1 0 20.2 15.2Z" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="icon">
+      <circle cx="12" cy="12" r="3.7" />
+      <path d="M12 2.8v2M12 19.2v2M4.8 4.8l1.4 1.4m11.6 11.6 1.4 1.4M2.8 12h2m14.4 0h2M4.8 19.2l1.4-1.4M17.8 6.2l1.4-1.4" />
+    </svg>
+  );
+}
+
+function UploadProgress({
+  phase,
+  percent,
+}: {
+  phase: UploadPhase;
+  percent: number;
+}) {
+  const label = UPLOAD_PHASE_LABELS[phase];
+
+  return (
+    <div className="upload-progress">
+      <div className="upload-progress-heading">
+        <span>{label}</span>
+        <span className="upload-progress-value">{percent}%</span>
+      </div>
+      <div
+        aria-label="Document indexing progress"
+        aria-valuemax={100}
+        aria-valuemin={0}
+        aria-valuenow={percent}
+        aria-valuetext={`${percent}% · ${label}`}
+        className={`upload-progress-track${phase === "complete" ? " upload-progress-track--complete" : ""}`}
+        role="progressbar"
+      >
+        <span className="upload-progress-fill" style={{ width: `${percent}%` }} />
+      </div>
+    </div>
+  );
+}
+
 function citationPreviewId(
   messageId: string,
   number: number,
@@ -103,9 +180,27 @@ function AnswerText({
   result: AnswerResponse;
 }) {
   const [openCitation, setOpenCitation] = useState<string | null>(null);
+  const [previewPositions, setPreviewPositions] = useState<
+    Record<string, { left: number; width: number }>
+  >({});
   const citationsByNumber = new Map(
     result.citations.map((citation) => [citation.number, citation]),
   );
+
+  function positionCitationPreview(previewId: string, wrapper: HTMLElement) {
+    const bounds = wrapper.getBoundingClientRect();
+    const width = Math.min(320, window.innerWidth - 32);
+    const left = Math.max(16, Math.min(bounds.left, window.innerWidth - width - 16));
+    const position = { left: left - bounds.left, width };
+
+    setPreviewPositions((current) => {
+      const previous = current[previewId];
+      if (previous?.left === position.left && previous.width === position.width) {
+        return current;
+      }
+      return { ...current, [previewId]: position };
+    });
+  }
 
   return (
     <div className="answer-copy">
@@ -136,6 +231,9 @@ function AnswerText({
                 <span
                   className={`citation-tooltip${openCitation === previewId ? " citation-tooltip--open" : ""}`}
                   key={`citation-${token.number}-${tokenIndex}`}
+                  onMouseEnter={(event) =>
+                    positionCitationPreview(previewId, event.currentTarget)
+                  }
                 >
                   <button
                     aria-describedby={previewId}
@@ -143,15 +241,24 @@ function AnswerText({
                     className="inline-citation"
                     onBlur={() => setOpenCitation(null)}
                     onClick={(event) => {
+                      positionCitationPreview(previewId, event.currentTarget.parentElement!);
                       const shouldClose = openCitation === previewId;
                       setOpenCitation(shouldClose ? null : previewId);
                       if (shouldClose) event.currentTarget.blur();
                     }}
+                    onFocus={(event) =>
+                      positionCitationPreview(previewId, event.currentTarget.parentElement!)
+                    }
                     type="button"
                   >
                     [{token.number}]
                   </button>
-                  <span className="citation-preview" id={previewId} role="tooltip">
+                  <span
+                    className="citation-preview"
+                    id={previewId}
+                    role="tooltip"
+                    style={previewPositions[previewId]}
+                  >
                     <span className="citation-preview-header">
                       <span className="citation-preview-file">{citation.filename}</span>
                       <span className="citation-preview-page">Page {citation.page_number}</span>
@@ -186,6 +293,7 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
 
 export default function Home() {
   const [sessionId, setSessionId] = useState("");
+  const [theme, setTheme] = useState<Theme | null>(null);
   const sessionInitialized = useRef(false);
   const messagesEnd = useRef<HTMLDivElement>(null);
   const [documents, setDocuments] = useState<DocumentRead[]>([]);
@@ -193,12 +301,52 @@ export default function Home() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [libraryFeedback, setLibraryFeedback] = useState<Feedback | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadPhase, setUploadPhase] = useState<UploadPhase>("queued");
   const [dragActive, setDragActive] = useState(false);
   const [libraryCollapsed, setLibraryCollapsed] = useState(false);
   const [deletingDocument, setDeletingDocument] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = () => {
+      let storedTheme: string | null = null;
+      try {
+        storedTheme = window.localStorage.getItem("queryrag-theme");
+      } catch {
+        storedTheme = null;
+      }
+
+      const nextTheme =
+        storedTheme === "light" || storedTheme === "dark"
+          ? storedTheme
+          : media.matches
+            ? "dark"
+            : "light";
+      document.documentElement.dataset.theme = nextTheme;
+      setThemeColor(nextTheme);
+      setTheme(nextTheme);
+    };
+
+    applyTheme();
+    media.addEventListener("change", applyTheme);
+    return () => media.removeEventListener("change", applyTheme);
+  }, []);
+
+  function toggleTheme() {
+    const nextTheme = theme === "light" ? "dark" : "light";
+    document.documentElement.dataset.theme = nextTheme;
+    setThemeColor(nextTheme);
+    setTheme(nextTheme);
+    try {
+      window.localStorage.setItem("queryrag-theme", nextTheme);
+    } catch {
+      // Theme still changes for this session when storage is unavailable.
+    }
+  }
 
   // The ID stays in memory; refreshing starts a new session.
   useEffect(() => {
@@ -264,14 +412,38 @@ export default function Home() {
     }
 
     setUploading(true);
+    setUploadProgress(0);
+    setUploadPhase("queued");
     try {
-      const uploaded = await uploadDocument(sessionId, file);
+      const queued = await uploadDocument(sessionId, file);
+      setUploadProgress(Math.min(99, Math.max(0, queued.progress)));
+      setUploadPhase(toUploadPhase(queued.progress_stage));
+      await refreshDocuments(sessionId, false);
+
+      const indexed = await waitForDocumentIndexing(
+        sessionId,
+        queued.document_id,
+        (update) => {
+          setUploadProgress(
+            update.status.toLowerCase() === "indexed"
+              ? 100
+              : Math.min(99, Math.max(0, update.progress)),
+          );
+          setUploadPhase(toUploadPhase(update.progress_stage));
+        },
+      );
+
+      setUploadProgress(100);
+      setUploadPhase("complete");
       setLibraryFeedback({
         tone: "success",
-        text: `Added · ${uploaded.page_count} pages`,
+        text: `Added · ${indexed.page_count} pages`,
       });
       await refreshDocuments(sessionId, false);
+      // Keep the confirmed 100% state visible briefly before clearing the bar.
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 450));
     } catch (error) {
+      await refreshDocuments(sessionId, false);
       setLibraryFeedback({ tone: "error", text: describeError(error) });
     } finally {
       setUploading(false);
@@ -370,6 +542,22 @@ export default function Home() {
           </span>
           <span className="brand-name">QueryRAG</span>
         </a>
+        <button
+          aria-label={
+            theme ? `Switch to ${theme === "light" ? "dark" : "light"} mode` : "Toggle theme"
+          }
+          className="theme-toggle"
+          onClick={toggleTheme}
+          title={
+            theme ? `Switch to ${theme === "light" ? "dark" : "light"} mode` : "Toggle theme"
+          }
+          type="button"
+        >
+          <ThemeIcon theme={theme ?? "light"} />
+          <span>
+            {theme ? (theme === "light" ? "Dark mode" : "Light mode") : "Theme"}
+          </span>
+        </button>
       </header>
 
       <div className={`workspace${libraryCollapsed ? " workspace--collapsed" : ""}`}>
@@ -408,7 +596,9 @@ export default function Home() {
                   onChange={handleFileChange}
                   type="file"
                 />
-                {uploading && <span className="upload-status">Adding PDF…</span>}
+                {uploading && (
+                  <UploadProgress phase={uploadPhase} percent={uploadProgress} />
+                )}
               </div>
 
               <div className="document-heading">
@@ -442,6 +632,14 @@ export default function Home() {
                 <ul className="document-list">
                   {documents.map((document) => {
                     const status = document.status.toLowerCase();
+                    const statusLabel =
+                      status === "indexed"
+                        ? "Ready"
+                        : status === "processing"
+                          ? "Indexing"
+                          : status === "uploaded"
+                            ? "Queued"
+                            : status;
                     const isDeleting = deletingDocument === document.id;
 
                     return (
@@ -451,7 +649,7 @@ export default function Home() {
                           <p className="document-name" title={document.filename}>{document.filename}</p>
                           <span className={`document-status document-status--${status}`}>
                             <span className="status-dot" />
-                            {status === "indexed" ? "Ready" : status}
+                            {statusLabel}
                           </span>
                         </div>
                         <button
@@ -479,6 +677,11 @@ export default function Home() {
 
         <section aria-label="Chat" className="chat-panel">
           <div aria-label="Conversation" className="message-list" role="log">
+            {messages.length === 0 && !asking && readyDocuments.length > 0 && (
+              <div className="empty-state">
+                <p>Ask a question about your documents.</p>
+              </div>
+            )}
             {messages.map((message) => (
               <div
                 className={`message-row message-row--${message.role}`}

@@ -19,7 +19,7 @@ def documented_statuses(path: str, method: str) -> set[str]:
 
 
 def test_upload_documents_every_error() -> None:
-    assert {"201", "400", "409", "413", "415", "422"} <= documented_statuses(
+    assert {"202", "400", "409", "413", "415", "422"} <= documented_statuses(
         "/api/documents/upload", "post"
     )
 

@@ -30,7 +30,7 @@ paths:
             schema:
               $ref: '#/components/schemas/Body_upload_document_endpoint_api_documents_upload_post'
       responses:
-        '201':
+        '202':
           description: Successful Response
           content:
             application/json:
@@ -65,8 +65,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: The PDF could not be processed (detail is a string), or the request is invalid,
-            e.g. no file sent (detail is a list)
+          description: The request is invalid, e.g. no file was sent; PDF processing errors are reported
+            by the document status endpoint
           content:
             application/json:
               schema:
@@ -448,7 +448,23 @@ components:
         status:
           type: string
           title: Status
-          description: uploaded, indexed or failed
+          description: uploaded, processing, indexed or failed
+        progress:
+          type: integer
+          maximum: 100.0
+          minimum: 0.0
+          title: Progress
+          description: Indexing progress; 100 only when indexed
+        progress_stage:
+          type: string
+          title: Progress Stage
+          description: queued, parsing, chunking, loading_model, embedding, storing, complete or failed
+        page_count:
+          type: integer
+          title: Page Count
+        chunk_count:
+          type: integer
+          title: Chunk Count
         content_hash:
           anyOf:
           - type: string
@@ -473,6 +489,10 @@ components:
       - filename
       - content_type
       - status
+      - progress
+      - progress_stage
+      - page_count
+      - chunk_count
       - content_hash
       - error_message
       - created_at
@@ -629,19 +649,24 @@ components:
         status:
           type: string
           title: Status
-        page_count:
+          description: processing; poll the document endpoint until indexed or failed
+        progress:
           type: integer
-          title: Page Count
-        chunk_count:
-          type: integer
-          title: Chunk Count
+          maximum: 100.0
+          minimum: 0.0
+          title: Progress
+          description: Starts at 0; updated by GET /documents/{document_id}
+        progress_stage:
+          type: string
+          title: Progress Stage
+          description: queued, parsing, chunking, loading_model, embedding, storing, complete or failed
       type: object
       required:
       - document_id
       - filename
       - status
-      - page_count
-      - chunk_count
+      - progress
+      - progress_stage
       title: UploadResponse
     ValidationError:
       properties:

@@ -28,7 +28,9 @@ def pdf_bytes(monkeypatch, db_session_id):
     ]
     monkeypatch.setattr(ingestion_service, "parse_pdf_bytes", lambda b, n: pages)
     monkeypatch.setattr(
-        ingestion_service, "embed_texts", lambda texts: [[0.1] * 384 for _ in texts]
+        ingestion_service,
+        "embed_texts",
+        lambda texts, **kwargs: [[0.1] * 384 for _ in texts],
     )
 
     # No cleanup needed: db_session_id deletes the session, which cascades.
