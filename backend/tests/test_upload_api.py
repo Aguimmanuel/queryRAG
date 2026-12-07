@@ -187,6 +187,7 @@ def test_document_status_endpoint_exposes_committed_indexing_progress(
 
 def test_upload_without_session_header_returns_422(monkeypatch) -> None:
     """No session override: the real header validation runs without a database."""
+
     def override_get_db():
         yield None
 

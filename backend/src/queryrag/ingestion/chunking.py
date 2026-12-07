@@ -53,8 +53,7 @@ def chunk_pages(
 
     prepared_pages = [(page, " ".join(page.text.split())) for page in pages]
     total_chunks = sum(
-        _chunk_count(text, chunk_size, overlap)
-        for _, text in prepared_pages
+        _chunk_count(text, chunk_size, overlap) for _, text in prepared_pages
     )
     completed_chunks = 0
     chunks: list[TextChunk] = []

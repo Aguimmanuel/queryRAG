@@ -43,12 +43,9 @@ def upgrade() -> None:
         "UPDATE documents SET progress = 100, progress_stage = 'complete' "
         "WHERE status = 'indexed'"
     )
+    op.execute("UPDATE documents SET progress_stage = 'failed' WHERE status = 'failed'")
     op.execute(
-        "UPDATE documents SET progress_stage = 'failed' WHERE status = 'failed'"
-    )
-    op.execute(
-        "UPDATE documents SET progress_stage = 'parsing' "
-        "WHERE status = 'uploaded'"
+        "UPDATE documents SET progress_stage = 'parsing' WHERE status = 'uploaded'"
     )
 
 
