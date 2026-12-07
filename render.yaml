@@ -17,6 +17,8 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001
       - key: MAX_EVIDENCE_DISTANCE
         value: "0.5"
       - key: MAX_UPLOAD_MB

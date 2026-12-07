@@ -43,9 +43,9 @@ def test_vector_search_returns_most_similar_chunk_first(db_session_id) -> None:
             metadata={"filename": document.filename},
         )
 
-        first_vector = [1.0] + [0.0] * 383
-        second_vector = [0.0, 1.0] + [0.0] * 382
-        query_vector = [1.0] + [0.0] * 383
+        first_vector = [1.0] + [0.0] * 767
+        second_vector = [0.0, 1.0] + [0.0] * 766
+        query_vector = [1.0] + [0.0] * 767
 
         create_document_chunks(
             database,

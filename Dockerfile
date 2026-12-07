@@ -15,7 +15,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
 
-# ONNX Runtime (used by FastEmbed) needs libgomp on slim Debian images.
+# PyMuPDF layout processing uses ONNX Runtime, which needs libgomp on slim Debian.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates libgomp1 \
     && rm -rf /var/lib/apt/lists/*

@@ -57,6 +57,7 @@ def search_document_chunks(
         select(DocumentChunk, distance)
         .join(Document, Document.id == DocumentChunk.document_id)
         .where(Document.session_id == session_id)  # only this visitor's files
+        .where(DocumentChunk.embedding.is_not(None))
         .order_by(distance)
         .limit(limit)
     )

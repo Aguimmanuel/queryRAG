@@ -78,7 +78,7 @@ def test_successful_ingestion_commits_chunks_and_status(
     monkeypatch.setattr(
         ingestion_service,
         "embed_texts",
-        lambda texts, **kwargs: [[0.1] * 384 for _ in texts],
+        lambda texts, **kwargs: [[0.1] * 768 for _ in texts],
     )
 
     result = ingestion_service.ingest_pdf(
@@ -105,7 +105,7 @@ def test_ingestion_persists_chunking_and_embedding_progress(
             model_ready_callback()
         vectors = []
         for completed, _ in enumerate(texts, start=1):
-            vectors.append([0.1] * 384)
+            vectors.append([0.1] * 768)
             if progress_callback is not None:
                 progress_callback(completed, len(texts))
         return vectors
@@ -148,7 +148,7 @@ def test_crash_after_saving_chunks_leaves_no_chunks_behind(
     monkeypatch.setattr(
         ingestion_service,
         "embed_texts",
-        lambda texts, **kwargs: [[0.1] * 384 for _ in texts],
+        lambda texts, **kwargs: [[0.1] * 768 for _ in texts],
     )
 
     def save_chunks_then_crash(*args, **kwargs):
@@ -171,11 +171,11 @@ def test_database_error_is_recorded_as_failed(
     database, db_session_id, fake_pdf, monkeypatch
 ) -> None:
     filename, pdf_bytes = fake_pdf
-    # 383 numbers instead of 384: PostgreSQL rejects the insert.
+    # 767 numbers instead of 768: PostgreSQL rejects the insert.
     monkeypatch.setattr(
         ingestion_service,
         "embed_texts",
-        lambda texts, **kwargs: [[0.1] * 383 for _ in texts],
+        lambda texts, **kwargs: [[0.1] * 767 for _ in texts],
     )
 
     with pytest.raises(Exception) as error:

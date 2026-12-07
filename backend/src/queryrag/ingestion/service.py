@@ -209,7 +209,7 @@ def process_ingestion_document(
             raise ValueError("The PDF contains no readable text")
 
         reporter.update(
-            "loading_model",
+            "embedding",
             30,
             page_count=len(pages),
             chunk_count=len(chunks),

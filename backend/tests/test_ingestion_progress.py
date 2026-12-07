@@ -66,7 +66,7 @@ def test_ingestion_progress_tracks_chunking_and_embeddings(monkeypatch) -> None:
             model_ready_callback()
         vectors = []
         for completed, _ in enumerate(texts, start=1):
-            vectors.append([0.1] * 384)
+            vectors.append([0.1] * 768)
             if progress_callback is not None:
                 progress_callback(completed, len(texts))
         return vectors

@@ -612,6 +612,24 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Gemini embeddings rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Gemini embeddings failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     query_endpoint_api_query_post: {
@@ -648,7 +666,7 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
-            /** @description The answer provider is rate limited; retry after the number of seconds in the Retry-After header */
+            /** @description An AI provider is rate limited; retry after the number of seconds in the Retry-After header */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -657,7 +675,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The answer provider failed after retries */
+            /** @description An AI provider failed after retries */
             502: {
                 headers: {
                     [name: string]: unknown;

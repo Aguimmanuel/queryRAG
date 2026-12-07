@@ -40,7 +40,7 @@ const UPLOAD_PHASE_LABELS: Record<UploadPhase, string> = {
   queued: "Starting indexing…",
   parsing: "Reading PDF…",
   chunking: "Splitting into chunks…",
-  loading_model: "Preparing the embedding model…",
+  loading_model: "Preparing embedding requests…",
   embedding: "Indexing document chunks…",
   storing: "Saving indexed content…",
   complete: "Indexing complete",

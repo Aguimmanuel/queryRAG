@@ -1,10 +1,14 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, status
 
 from queryrag.api.dependencies import CurrentSessionID, DatabaseSession
 from queryrag.embeddings import embed_query
 from queryrag.models import Document
+from queryrag.providers.gemini_embeddings import (
+    GeminiEmbeddingError,
+    GeminiEmbeddingRateLimitError,
+)
 from queryrag.repositories.chunks import search_document_chunks
-from queryrag.schemas import SearchRequest, SearchResponse, SearchResult
+from queryrag.schemas import ErrorResponse, SearchRequest, SearchResponse, SearchResult
 
 router = APIRouter(
     prefix="/search",
@@ -12,13 +16,32 @@ router = APIRouter(
 )
 
 
-@router.post("", response_model=SearchResponse)
+@router.post(
+    "",
+    response_model=SearchResponse,
+    responses={
+        429: {"model": ErrorResponse, "description": "Gemini embeddings rate limited"},
+        502: {"model": ErrorResponse, "description": "Gemini embeddings failed"},
+    },
+)
 def search_endpoint(
     payload: SearchRequest,
     database: DatabaseSession,
     session_id: CurrentSessionID,
 ) -> SearchResponse:
-    query_embedding = embed_query(payload.query)
+    try:
+        query_embedding = embed_query(payload.query)
+    except GeminiEmbeddingRateLimitError as error:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="The embedding service is busy. Please try again shortly.",
+            headers={"Retry-After": "60"},
+        ) from error
+    except GeminiEmbeddingError as error:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="The embedding service failed. Please try again.",
+        ) from error
 
     matches = search_document_chunks(
         database,
