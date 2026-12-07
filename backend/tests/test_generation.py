@@ -143,6 +143,15 @@ def test_prompt_forbids_outside_knowledge_and_names_the_token() -> None:
     assert ABSTAIN_TOKEN in prompt
 
 
+def test_prompt_prefers_direct_concise_answers_without_repeated_lists() -> None:
+    prompt = build_grounded_prompt("Question?", [make_evidence(0.2)])
+
+    assert "Start with the answer" in prompt
+    assert "do not repeat the question" in prompt
+    assert "Use bullets only when the question" in prompt
+    assert "simple Markdown formatting" in prompt
+
+
 # --- Citations attached in code -----------------------------------------------
 
 
