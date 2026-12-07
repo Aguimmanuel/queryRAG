@@ -19,7 +19,12 @@ from queryrag.providers.gemini import (
 FAKE_KEY = "test-key-not-real"
 
 
-def make_generator(handler, sleeps: list[float] | None = None) -> GeminiTextGenerator:
+def make_generator(
+    handler,
+    sleeps: list[float] | None = None,
+    *,
+    fallback_model: str | None = None,
+) -> GeminiTextGenerator:
     """Build a generator whose HTTP calls are answered by ``handler``.
 
     Retry delays are appended to ``sleeps`` instead of actually sleeping,
@@ -31,6 +36,7 @@ def make_generator(handler, sleeps: list[float] | None = None) -> GeminiTextGene
     return GeminiTextGenerator(
         api_key=FAKE_KEY,
         model="test-model",
+        fallback_model=fallback_model,
         client=client,
         sleep=recorded.append,
     )
@@ -124,6 +130,21 @@ def test_missing_api_key_fails_fast() -> None:
         create_gemini_generator(settings)
 
 
+def test_create_generator_uses_configured_fallback_model() -> None:
+    settings = Settings(
+        gemini_api_key=FAKE_KEY,
+        gemini_model="primary-model",
+        gemini_fallback_model="backup-model",
+    )
+    generator = create_gemini_generator(settings)
+
+    try:
+        assert generator.model == "primary-model"
+        assert generator.fallback_model == "backup-model"
+    finally:
+        generator.client.close()
+
+
 # --- Retry behaviour ----------------------------------------------------------
 
 
@@ -166,6 +187,71 @@ def test_persistent_429_raises_rate_limit_error() -> None:
 
     with pytest.raises(ProviderRateLimitError, match="HTTP 429"):
         make_generator(handler).generate("prompt")
+
+
+def test_primary_rate_limit_uses_fallback_model() -> None:
+    requested_models: list[str] = []
+    sleeps: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        model = request.url.path.rsplit("/models/", maxsplit=1)[-1].removesuffix(
+            ":generateContent"
+        )
+        requested_models.append(model)
+        if model == "test-model":
+            return httpx.Response(
+                429,
+                json={"error": {"message": "primary quota exceeded"}},
+            )
+        return httpx.Response(200, json=gemini_payload("Fallback answer."))
+
+    answer = make_generator(
+        handler,
+        sleeps,
+        fallback_model="backup-model",
+    ).generate("prompt")
+
+    assert answer == "Fallback answer."
+    assert requested_models == ["test-model"] * 3 + ["backup-model"]
+    assert sleeps == [1.0, 2.0]
+
+
+def test_rate_limits_on_both_models_raise_rate_limit_error() -> None:
+    requested_models: list[str] = []
+    sleeps: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        model = request.url.path.rsplit("/models/", maxsplit=1)[-1].removesuffix(
+            ":generateContent"
+        )
+        requested_models.append(model)
+        return httpx.Response(429, json={"error": {"message": "quota exceeded"}})
+
+    with pytest.raises(ProviderRateLimitError, match="Both the primary"):
+        make_generator(
+            handler,
+            sleeps,
+            fallback_model="backup-model",
+        ).generate("prompt")
+
+    assert requested_models == ["test-model"] * 3 + ["backup-model"] * 3
+    assert sleeps == [1.0, 2.0, 1.0, 2.0]
+
+
+def test_fallback_is_not_used_for_non_rate_limit_failures() -> None:
+    requested_models: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        model = request.url.path.rsplit("/models/", maxsplit=1)[-1].removesuffix(
+            ":generateContent"
+        )
+        requested_models.append(model)
+        return httpx.Response(503, json={"error": {"message": "overloaded"}})
+
+    with pytest.raises(GenerationProviderError, match="after 3 attempts"):
+        make_generator(handler, fallback_model="backup-model").generate("prompt")
+
+    assert requested_models == ["test-model"] * 3
 
 
 def test_persistent_503_is_not_reported_as_rate_limit() -> None:
