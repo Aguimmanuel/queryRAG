@@ -30,7 +30,9 @@ def fake_parsing(monkeypatch) -> None:
     pages = [ParsedPage(page_number=1, text="Some page text.", metadata={})]
     monkeypatch.setattr(ingestion_service, "parse_pdf_bytes", lambda b, n: pages)
     monkeypatch.setattr(
-        ingestion_service, "embed_texts", lambda texts: [VECTOR for _ in texts]
+        ingestion_service,
+        "embed_texts",
+        lambda texts, **kwargs: [VECTOR for _ in texts],
     )
     monkeypatch.setattr(search_api, "embed_query", lambda query: VECTOR)
 
@@ -87,8 +89,8 @@ def test_same_file_can_be_uploaded_by_two_visitors(
 ) -> None:
     content = new_pdf()
 
-    assert upload(visitor(db_session_id), content).status_code == 201
-    assert upload(visitor(bob_session_id), content).status_code == 201
+    assert upload(visitor(db_session_id), content).status_code == 202
+    assert upload(visitor(bob_session_id), content).status_code == 202
     # ...but still only once per visitor.
     response = upload(visitor(db_session_id), content)
     assert response.status_code == 409
@@ -99,7 +101,7 @@ def test_fourth_document_is_rejected(db_session_id) -> None:
     alice = visitor(db_session_id)
 
     for number in range(3):
-        assert upload(alice, new_pdf(), f"doc{number}.pdf").status_code == 201
+        assert upload(alice, new_pdf(), f"doc{number}.pdf").status_code == 202
 
     response = upload(alice, new_pdf(), "doc4.pdf")
 
@@ -114,7 +116,7 @@ def test_deleting_a_document_frees_a_slot(db_session_id) -> None:
 
     alice.delete(f"/api/documents/{ids[0]}")
 
-    assert upload(alice, new_pdf()).status_code == 201
+    assert upload(alice, new_pdf()).status_code == 202
 
 
 def test_search_only_returns_the_visitors_own_chunks(

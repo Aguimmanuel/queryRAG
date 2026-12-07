@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -8,11 +9,7 @@ from queryrag.api import documents as documents_api
 from queryrag.api.dependencies import current_session_id
 from queryrag.config import Settings
 from queryrag.database import get_db
-from queryrag.ingestion.service import (
-    DocumentLimitError,
-    DuplicateDocumentError,
-    IngestionResult,
-)
+from queryrag.ingestion.service import DocumentLimitError, DuplicateDocumentError
 from queryrag.main import app
 
 FAKE_PDF = b"%PDF-1.4 fake pdf content for tests"
@@ -40,31 +37,49 @@ def upload(client, content: bytes, filename: str = "report.pdf"):
     )
 
 
-def test_upload_indexes_pdf(client, monkeypatch) -> None:
+def fake_document(document_id=None):
+    return SimpleNamespace(
+        id=document_id or uuid4(),
+        status="processing",
+        progress=0,
+        progress_stage="parsing",
+    )
+
+
+def test_upload_queues_pdf_and_returns_zero_indexing_progress(
+    client, monkeypatch
+) -> None:
     calls = []
-    document_id = uuid4()
+    jobs = []
+    document = fake_document()
 
-    def fake_ingest(database, *, session_id, filename, pdf_bytes):
+    def fake_create(database, *, session_id, filename, pdf_bytes):
         calls.append((session_id, filename, pdf_bytes))
-        return IngestionResult(document_id=document_id, page_count=3, chunk_count=3)
+        return document
 
-    monkeypatch.setattr(documents_api, "ingest_pdf", fake_ingest)
+    monkeypatch.setattr(documents_api, "create_ingestion_document", fake_create)
+    monkeypatch.setattr(
+        documents_api,
+        "run_ingestion_job",
+        lambda document_id, pdf_bytes: jobs.append((document_id, pdf_bytes)),
+    )
 
     response = upload(client, FAKE_PDF)
 
-    assert response.status_code == 201
+    assert response.status_code == 202
     assert response.json() == {
-        "document_id": str(document_id),
+        "document_id": str(document.id),
         "filename": "report.pdf",
-        "status": "indexed",
-        "page_count": 3,
-        "chunk_count": 3,
+        "status": "processing",
+        "progress": 0,
+        "progress_stage": "parsing",
     }
     assert calls == [(SESSION_ID, "report.pdf", FAKE_PDF)]
+    assert jobs == [(document.id, FAKE_PDF)]
 
 
 def test_upload_rejects_non_pdf(client, monkeypatch) -> None:
-    monkeypatch.setattr(documents_api, "ingest_pdf", pytest.fail)
+    monkeypatch.setattr(documents_api, "create_ingestion_document", pytest.fail)
 
     response = upload(client, b"hello, not a pdf", filename="notes.txt")
 
@@ -92,7 +107,7 @@ def test_upload_rejects_duplicate(client, monkeypatch) -> None:
     monkeypatch.setattr(
         documents_api, "get_document_by_hash", lambda db, session_id, h: existing
     )
-    monkeypatch.setattr(documents_api, "ingest_pdf", pytest.fail)
+    monkeypatch.setattr(documents_api, "create_ingestion_document", pytest.fail)
 
     response = upload(client, FAKE_PDF)
 
@@ -107,9 +122,9 @@ def test_upload_returns_409_when_database_catches_duplicate(
     winner_id = uuid4()
 
     def lost_the_race(database, *, session_id, filename, pdf_bytes):
-        raise DuplicateDocumentError(winner_id, "uploaded")
+        raise DuplicateDocumentError(winner_id, "processing")
 
-    monkeypatch.setattr(documents_api, "ingest_pdf", lost_the_race)
+    monkeypatch.setattr(documents_api, "create_ingestion_document", lost_the_race)
 
     response = upload(client, FAKE_PDF)
 
@@ -118,27 +133,15 @@ def test_upload_returns_409_when_database_catches_duplicate(
         "code": "duplicate_document",
         "message": "This file has already been uploaded",
         "document_id": str(winner_id),
-        "status": "uploaded",
+        "status": "processing",
     }
-
-
-def test_upload_returns_422_when_pdf_cannot_be_processed(client, monkeypatch) -> None:
-    def broken_ingest(database, *, session_id, filename, pdf_bytes):
-        raise ValueError("cannot parse")
-
-    monkeypatch.setattr(documents_api, "ingest_pdf", broken_ingest)
-
-    response = upload(client, FAKE_PDF)
-
-    assert response.status_code == 422
-    assert response.json() == {"detail": "The PDF could not be processed"}
 
 
 def test_upload_returns_409_when_session_is_full(client, monkeypatch) -> None:
     def session_full(database, *, session_id, filename, pdf_bytes):
         raise DocumentLimitError(3)
 
-    monkeypatch.setattr(documents_api, "ingest_pdf", session_full)
+    monkeypatch.setattr(documents_api, "create_ingestion_document", session_full)
 
     response = upload(client, FAKE_PDF)
 
@@ -152,14 +155,50 @@ def test_upload_returns_409_when_session_is_full(client, monkeypatch) -> None:
     }
 
 
-def test_upload_without_session_header_returns_422(monkeypatch) -> None:
-    """No override of current_session_id here: the real header check runs."""
-    monkeypatch.setattr(documents_api, "ingest_pdf", pytest.fail)
-
-    response = TestClient(app).post(
-        "/api/documents/upload",
-        files={"file": ("report.pdf", FAKE_PDF, "application/pdf")},
+def test_document_status_endpoint_exposes_committed_indexing_progress(
+    client, monkeypatch
+) -> None:
+    document_id = uuid4()
+    now = datetime.now(UTC)
+    document = SimpleNamespace(
+        id=document_id,
+        filename="report.pdf",
+        content_type="application/pdf",
+        status="processing",
+        progress=62,
+        progress_stage="embedding",
+        page_count=3,
+        chunk_count=8,
+        content_hash="abc123",
+        error_message=None,
+        created_at=now,
+        updated_at=now,
     )
+    monkeypatch.setattr(documents_api, "get_document", lambda *args: document)
+
+    response = client.get(f"/api/documents/{document_id}")
+
+    assert response.status_code == 200
+    assert response.json()["progress"] == 62
+    assert response.json()["progress_stage"] == "embedding"
+    assert response.json()["page_count"] == 3
+    assert response.json()["chunk_count"] == 8
+
+
+def test_upload_without_session_header_returns_422(monkeypatch) -> None:
+    """No session override: the real header validation runs without a database."""
+    def override_get_db():
+        yield None
+
+    monkeypatch.setattr(documents_api, "create_ingestion_document", pytest.fail)
+    app.dependency_overrides[get_db] = override_get_db
+    try:
+        response = TestClient(app).post(
+            "/api/documents/upload",
+            files={"file": ("report.pdf", FAKE_PDF, "application/pdf")},
+        )
+    finally:
+        app.dependency_overrides.clear()
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["header", "x-session-id"]

@@ -221,9 +221,23 @@ export interface components {
             content_type: string;
             /**
              * Status
-             * @description uploaded, indexed or failed
+             * @description uploaded, processing, indexed or failed
              */
             status: string;
+            /**
+             * Progress
+             * @description Indexing progress; 100 only when indexed
+             */
+            progress: number;
+            /**
+             * Progress Stage
+             * @description queued, parsing, chunking, loading_model, embedding, storing, complete or failed
+             */
+            progress_stage: string;
+            /** Page Count */
+            page_count: number;
+            /** Chunk Count */
+            chunk_count: number;
             /** Content Hash */
             content_hash: string | null;
             /** Error Message */
@@ -338,12 +352,21 @@ export interface components {
             document_id: string;
             /** Filename */
             filename: string;
-            /** Status */
+            /**
+             * Status
+             * @description processing; poll the document endpoint until indexed or failed
+             */
             status: string;
-            /** Page Count */
-            page_count: number;
-            /** Chunk Count */
-            chunk_count: number;
+            /**
+             * Progress
+             * @description Starts at 0; updated by GET /documents/{document_id}
+             */
+            progress: number;
+            /**
+             * Progress Stage
+             * @description queued, parsing, chunking, loading_model, embedding, storing, complete or failed
+             */
+            progress_stage: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -384,7 +407,7 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            201: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -428,7 +451,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description The PDF could not be processed (detail is a string), or the request is invalid, e.g. no file sent (detail is a list) */
+            /** @description The request is invalid, e.g. no file was sent; PDF processing errors are reported by the document status endpoint */
             422: {
                 headers: {
                     [name: string]: unknown;

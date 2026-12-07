@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
 
@@ -24,11 +25,25 @@ def _stable_chunk_id(
     return sha256(raw_value).hexdigest()
 
 
+def _chunk_count(text: str, chunk_size: int, overlap: int) -> int:
+    count = 0
+    start = 0
+    while start < len(text):
+        end = min(start + chunk_size, len(text))
+        if text[start:end].strip():
+            count += 1
+        if end >= len(text):
+            break
+        start = end - overlap
+    return count
+
+
 def chunk_pages(
     pages: list[ParsedPage],
     *,
     chunk_size: int = 1200,
     overlap: int = 200,
+    progress_callback: Callable[[int, int], None] | None = None,
 ) -> list[TextChunk]:
     if chunk_size <= 0:
         raise ValueError("chunk_size must be greater than zero")
@@ -36,11 +51,15 @@ def chunk_pages(
     if overlap < 0 or overlap >= chunk_size:
         raise ValueError("overlap must be at least zero and smaller than chunk_size")
 
+    prepared_pages = [(page, " ".join(page.text.split())) for page in pages]
+    total_chunks = sum(
+        _chunk_count(text, chunk_size, overlap)
+        for _, text in prepared_pages
+    )
+    completed_chunks = 0
     chunks: list[TextChunk] = []
 
-    for page in pages:
-        text = " ".join(page.text.split())
-
+    for page, text in prepared_pages:
         if not text:
             continue
 
@@ -72,8 +91,10 @@ def chunk_pages(
                         },
                     )
                 )
-
                 page_chunk_index += 1
+                completed_chunks += 1
+                if progress_callback is not None:
+                    progress_callback(completed_chunks, total_chunks)
 
             if end >= len(text):
                 break

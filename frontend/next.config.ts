@@ -5,6 +5,7 @@ const isProductionBuild = process.env.NODE_ENV === "production";
 const localBackendOrigin = "http://127.0.0.1:8000";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   ...(isProductionBuild
     ? { output: "export" as const, trailingSlash: true }
     : {

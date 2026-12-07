@@ -17,7 +17,20 @@ class DocumentRead(BaseModel):
     id: UUID
     filename: str
     content_type: str
-    status: str = Field(description="uploaded, indexed or failed")
+    status: str = Field(description="uploaded, processing, indexed or failed")
+    progress: int = Field(
+        ge=0,
+        le=100,
+        description="Indexing progress; 100 only when indexed",
+    )
+    progress_stage: str = Field(
+        description=(
+            "queued, parsing, chunking, loading_model, embedding, storing, "
+            "complete or failed"
+        )
+    )
+    page_count: int
+    chunk_count: int
     content_hash: str | None
     error_message: str | None
     created_at: datetime
@@ -27,9 +40,20 @@ class DocumentRead(BaseModel):
 class UploadResponse(BaseModel):
     document_id: UUID
     filename: str
-    status: str
-    page_count: int
-    chunk_count: int
+    status: str = Field(
+        description="processing; poll the document endpoint until indexed or failed"
+    )
+    progress: int = Field(
+        ge=0,
+        le=100,
+        description="Starts at 0; updated by GET /documents/{document_id}",
+    )
+    progress_stage: str = Field(
+        description=(
+            "queued, parsing, chunking, loading_model, embedding, storing, "
+            "complete or failed"
+        )
+    )
 
 
 class SearchRequest(BaseModel):

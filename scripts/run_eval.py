@@ -8,9 +8,10 @@ document into it, and then, for each question, calls ``/api/search`` (to score
 retrieval) and ``/api/query`` (to score the answer). It writes a Markdown and
 a JSON report to ``eval/results/`` and deletes the uploaded document at the end.
 
-A failed API call does not abort the run: the question is recorded as an
-error and scored as incorrect. The process exits with status 1 if any errors
-occurred, so CI can treat the run as failed.
+The upload endpoint returns as soon as indexing is queued; this script polls
+the document endpoint until indexing completes before evaluating. A failed API
+call does not abort the question loop: it is recorded as an error and scored
+as incorrect. The process exits with status 1 if any errors occurred.
 """
 
 import argparse
@@ -47,18 +48,51 @@ def describe_error(error: httpx.HTTPError) -> str:
     return f"{type(error).__name__}: {error}"
 
 
+def wait_for_indexing(
+    client: httpx.Client,
+    document_id: str,
+    *,
+    timeout_seconds: float = 600,
+) -> dict[str, object]:
+    """Poll persisted backend progress until the document is indexed or failed."""
+    deadline = time.monotonic() + timeout_seconds
+    while True:
+        response = client.get(f"/api/documents/{document_id}", timeout=30)
+        response.raise_for_status()
+        document = response.json()
+        status = str(document.get("status", "")).lower()
+
+        if status == "indexed":
+            if document.get("progress") != 100:
+                raise RuntimeError("The API marked the document indexed below 100%.")
+            return document
+        if status == "failed":
+            detail = document.get("error_message") or "The PDF could not be indexed."
+            raise RuntimeError(str(detail))
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Timed out waiting for document indexing to finish.")
+
+        time.sleep(0.75)
+
+
 def upload_document(client: httpx.Client, path: Path) -> str:
-    """Upload the eval PDF into this run's session; return its document ID."""
+    """Upload the eval PDF, wait for indexing, and return its document ID."""
     print(f"Uploading {path} into a fresh session...")
     response = client.post(
         "/api/documents/upload",
         files={"file": (path.name, path.read_bytes(), "application/pdf")},
-        timeout=300,  # parsing + embedding a long PDF can take a while
+        timeout=300,
     ).raise_for_status()
-    payload = response.json()
-    print(f"Indexed {payload['page_count']} pages, {payload['chunk_count']} chunks\n")
+    document_id = str(response.json()["document_id"])
 
-    return str(payload["document_id"])
+    try:
+        indexed = wait_for_indexing(client, document_id)
+    except Exception:
+        client.delete(f"/api/documents/{document_id}")
+        raise
+
+    print(f"Indexed {indexed['page_count']} pages, {indexed['chunk_count']} chunks\n")
+    return document_id
 
 
 def parse_args() -> argparse.Namespace:
@@ -106,6 +140,8 @@ def main() -> None:
             document_id = upload_document(client, Path(meta["document"]))
         except httpx.HTTPError as error:
             sys.exit(f"Could not upload the eval document ({describe_error(error)}).")
+        except (RuntimeError, TimeoutError) as error:
+            sys.exit(f"Could not index the eval document ({error}).")
 
         for question in questions:
             body = {"query": question.question, "limit": args.limit}

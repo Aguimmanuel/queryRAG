@@ -15,6 +15,7 @@ Usage (from ~/queryRAG, with the server running):
 
 import argparse
 import json
+import time
 from pathlib import Path
 from uuid import uuid4
 
@@ -43,6 +44,29 @@ def load_question(question_id: str) -> tuple[str, Path]:
     raise SystemExit(f"Question {question_id} not found in {QUESTIONS_FILE}")
 
 
+def wait_for_indexing(client: httpx.Client, document_id: str) -> None:
+    """Wait until the background ingestion job succeeds or fails."""
+    deadline = time.monotonic() + 600
+    while True:
+        response = client.get(f"/api/documents/{document_id}", timeout=30)
+        response.raise_for_status()
+        document = response.json()
+        status = str(document.get("status", "")).lower()
+
+        if status == "indexed":
+            if document.get("progress") != 100:
+                raise RuntimeError("The API marked the document indexed below 100%.")
+            return
+        if status == "failed":
+            raise RuntimeError(
+                str(document.get("error_message") or "The PDF could not be indexed.")
+            )
+        if time.monotonic() >= deadline:
+            raise TimeoutError("Timed out waiting for document indexing to finish.")
+
+        time.sleep(0.75)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("question_id", help="e.g. q07")
@@ -63,9 +87,10 @@ def main() -> None:
             "/api/documents/upload",
             files={"file": (pdf_path.name, pdf_path.read_bytes(), "application/pdf")},
         ).raise_for_status()
-        document_id = uploaded.json()["document_id"]
+        document_id = str(uploaded.json()["document_id"])
 
         try:
+            wait_for_indexing(client, document_id)
             # Same retrieval the /query endpoint uses, via the /search endpoint.
             response = client.post(
                 "/api/search",

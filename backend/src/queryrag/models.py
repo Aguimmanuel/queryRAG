@@ -72,6 +72,30 @@ class Document(Base):
         nullable=False,
         default="uploaded",
     )
+    progress: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    progress_stage: Mapped[str] = mapped_column(
+        String(50),
+        nullable=False,
+        default="queued",
+        server_default="queued",
+    )
+    page_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    chunk_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
     content_hash: Mapped[str | None] = mapped_column(
         String(64),
         nullable=True,

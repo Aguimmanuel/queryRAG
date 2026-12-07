@@ -107,17 +107,71 @@ export function listDocuments(sessionId: string): Promise<DocumentRead[]> {
   return requestJson<DocumentRead[]>("/api/documents", sessionId);
 }
 
+export function getDocument(
+  sessionId: string,
+  documentId: string,
+): Promise<DocumentRead> {
+  return requestJson<DocumentRead>(
+    `/api/documents/${encodeURIComponent(documentId)}`,
+    sessionId,
+  );
+}
+
+export type IndexingProgress = Pick<
+  DocumentRead,
+  "status" | "progress" | "progress_stage"
+>;
+
 export function uploadDocument(
   sessionId: string,
   file: File,
 ): Promise<UploadResponse> {
   const form = new FormData();
   form.append("file", file);
-
   return requestJson<UploadResponse>("/api/documents/upload", sessionId, {
     method: "POST",
     body: form,
   });
+}
+
+export async function waitForDocumentIndexing(
+  sessionId: string,
+  documentId: string,
+  onProgress?: (update: IndexingProgress) => void,
+  options: { intervalMs?: number; timeoutMs?: number } = {},
+): Promise<DocumentRead> {
+  const intervalMs = options.intervalMs ?? 750;
+  const timeoutMs = options.timeoutMs ?? 10 * 60 * 1000;
+  const startedAt = Date.now();
+
+  while (true) {
+    const document = await getDocument(sessionId, documentId);
+    const status = document.status.toLowerCase();
+    if (status === "indexed" && document.progress !== 100) {
+      throw new ApiError(500, "The server marked indexing complete without 100% progress.");
+    }
+    const progress = status === "indexed"
+      ? 100
+      : Math.min(99, Math.max(0, document.progress));
+
+    onProgress?.({
+      status: document.status,
+      progress,
+      progress_stage: document.progress_stage,
+    });
+
+    if (status === "indexed") return document;
+
+    if (status === "failed") {
+      throw new ApiError(422, "The PDF could not be processed. Please try another file.");
+    }
+
+    if (Date.now() - startedAt >= timeoutMs) {
+      throw new ApiError(408, "Indexing is taking longer than expected. Please try again later.");
+    }
+
+    await new Promise<void>((resolve) => setTimeout(resolve, intervalMs));
+  }
 }
 
 export function deleteDocument(sessionId: string, documentId: string): Promise<void> {
