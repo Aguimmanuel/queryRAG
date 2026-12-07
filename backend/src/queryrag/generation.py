@@ -68,6 +68,13 @@ Rules:
 - If the evidence does not contain the information needed to answer,
   reply with exactly {ABSTAIN_TOKEN} and nothing else.
 - Do not invent facts.
+- Start with the answer; avoid filler openings such as "Based on the provided evidence."
+- Be concise: include only details needed to answer, and do not repeat the question
+  or restate the same point in a second list or summary.
+- Use a short paragraph for a simple question. Use bullets only when the question
+  asks for several distinct items or steps; do not repeat the list in prose.
+- Use simple Markdown formatting only when it improves clarity. Avoid headings for
+  a one-sentence answer.
 
 User question:
 {query}

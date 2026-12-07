@@ -20,7 +20,8 @@ import {
   uploadDocument,
   waitForDocumentIndexing,
 } from "../lib/api";
-import { splitCitationMarkers } from "../lib/citations";
+import ReactMarkdown, { type Components } from "react-markdown";
+import { rehypeCitationMarkers } from "../lib/citations";
 
 const MAX_DOCUMENTS = 3;
 
@@ -163,13 +164,8 @@ function UploadProgress({
   );
 }
 
-function citationPreviewId(
-  messageId: string,
-  number: number,
-  lineIndex: number,
-  tokenIndex: number,
-) {
-  return `source-${messageId}-${number}-${lineIndex}-${tokenIndex}`;
+function citationPreviewId(messageId: string, number: number, index: number) {
+  return `source-${messageId}-${number}-${index}`;
 }
 
 function AnswerText({
@@ -202,75 +198,78 @@ function AnswerText({
     });
   }
 
+  function renderCitation(number: number, index: number) {
+    const citation = citationsByNumber.get(number);
+    if (!citation) return `[${number}]`;
+
+    const previewId = citationPreviewId(messageId, number, index);
+    return (
+      <span
+        className={`citation-tooltip${openCitation === previewId ? " citation-tooltip--open" : ""}`}
+        key={`citation-${number}-${index}`}
+        onMouseEnter={(event) =>
+          positionCitationPreview(previewId, event.currentTarget)
+        }
+      >
+        <button
+          aria-describedby={previewId}
+          aria-label={`Source ${number}: ${citation.filename}, page ${citation.page_number}`}
+          className="inline-citation"
+          onBlur={() => setOpenCitation(null)}
+          onClick={(event) => {
+            positionCitationPreview(previewId, event.currentTarget.parentElement!);
+            const shouldClose = openCitation === previewId;
+            setOpenCitation(shouldClose ? null : previewId);
+            if (shouldClose) event.currentTarget.blur();
+          }}
+          onFocus={(event) =>
+            positionCitationPreview(previewId, event.currentTarget.parentElement!)
+          }
+          type="button"
+        >
+          [{number}]
+        </button>
+        <span
+          className="citation-preview"
+          id={previewId}
+          role="tooltip"
+          style={previewPositions[previewId]}
+        >
+          <span className="citation-preview-header">
+            <span className="citation-preview-file">{citation.filename}</span>
+            <span className="citation-preview-page">Page {citation.page_number}</span>
+          </span>
+          <span className="citation-preview-text">{citation.text}</span>
+        </span>
+      </span>
+    );
+  }
+
+  const components: Components = {
+    span: ({ node, children, ...props }) => {
+      const marker = node?.data as
+        | { citationNumber?: unknown; citationIndex?: unknown }
+        | undefined;
+
+      if (
+        typeof marker?.citationNumber === "number" &&
+        typeof marker.citationIndex === "number"
+      ) {
+        return renderCitation(marker.citationNumber, marker.citationIndex);
+      }
+
+      return <span {...props}>{children}</span>;
+    },
+  };
+
   return (
     <div className="answer-copy">
-      {result.answer.split(/\r?\n/).map((line, index) => {
-        if (!line.trim()) return <div className="answer-line-break" key={`break-${index}`} />;
-
-        const bullet = line.match(/^\s*[-*]\s+(.*)$/);
-        const tokens = splitCitationMarkers(bullet ? bullet[1] : line);
-
-        return (
-          <p
-            className={bullet ? "answer-line answer-line--bullet" : "answer-line"}
-            key={`${index}-${line.slice(0, 24)}`}
-          >
-            {tokens.map((token, tokenIndex) => {
-              if (token.kind === "text") return token.value;
-              const citation = citationsByNumber.get(token.number);
-              if (!citation) return `[${token.number}]`;
-
-              const previewId = citationPreviewId(
-                messageId,
-                token.number,
-                index,
-                tokenIndex,
-              );
-
-              return (
-                <span
-                  className={`citation-tooltip${openCitation === previewId ? " citation-tooltip--open" : ""}`}
-                  key={`citation-${token.number}-${tokenIndex}`}
-                  onMouseEnter={(event) =>
-                    positionCitationPreview(previewId, event.currentTarget)
-                  }
-                >
-                  <button
-                    aria-describedby={previewId}
-                    aria-label={`Source ${token.number}: ${citation.filename}, page ${citation.page_number}`}
-                    className="inline-citation"
-                    onBlur={() => setOpenCitation(null)}
-                    onClick={(event) => {
-                      positionCitationPreview(previewId, event.currentTarget.parentElement!);
-                      const shouldClose = openCitation === previewId;
-                      setOpenCitation(shouldClose ? null : previewId);
-                      if (shouldClose) event.currentTarget.blur();
-                    }}
-                    onFocus={(event) =>
-                      positionCitationPreview(previewId, event.currentTarget.parentElement!)
-                    }
-                    type="button"
-                  >
-                    [{token.number}]
-                  </button>
-                  <span
-                    className="citation-preview"
-                    id={previewId}
-                    role="tooltip"
-                    style={previewPositions[previewId]}
-                  >
-                    <span className="citation-preview-header">
-                      <span className="citation-preview-file">{citation.filename}</span>
-                      <span className="citation-preview-page">Page {citation.page_number}</span>
-                    </span>
-                    <span className="citation-preview-text">{citation.text}</span>
-                  </span>
-                </span>
-              );
-            })}
-          </p>
-        );
-      })}
+      <ReactMarkdown
+        components={components}
+        rehypePlugins={[rehypeCitationMarkers]}
+      >
+        {result.answer}
+      </ReactMarkdown>
     </div>
   );
 }

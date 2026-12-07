@@ -17,7 +17,7 @@ def test_health_endpoint() -> None:
 
 
 def test_ready_without_database_configuration(monkeypatch) -> None:
-    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("DATABASE_URL", "")
     get_settings.cache_clear()
 
     response = client.get("/ready")

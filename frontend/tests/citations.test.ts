@@ -1,5 +1,22 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ReactMarkdown, { type Components } from "react-markdown";
 import { describe, expect, it } from "vitest";
-import { splitCitationMarkers } from "../lib/citations";
+import { rehypeCitationMarkers, splitCitationMarkers } from "../lib/citations";
+
+const citationTestComponents: Components = {
+  span: ({ node, children, ...props }) => {
+    const marker = node?.data as { citationNumber?: unknown } | undefined;
+    if (typeof marker?.citationNumber === "number") {
+      return createElement(
+        "button",
+        { "data-citation-number": marker.citationNumber },
+        `[${marker.citationNumber}]`,
+      );
+    }
+    return createElement("span", props, children);
+  },
+};
 
 describe("splitCitationMarkers", () => {
   it("keeps sentence punctuation outside a citation token", () => {
@@ -23,5 +40,28 @@ describe("splitCitationMarkers", () => {
     expect(splitCitationMarkers("Not enough evidence.")).toEqual([
       { kind: "text", value: "Not enough evidence." },
     ]);
+  });
+});
+
+describe("rehypeCitationMarkers", () => {
+  it("renders Markdown structure and leaves citation markers clickable", () => {
+    const answer =
+      "**Direct answer** [1].\n\n- First item [1].\n- Second item `[2]` stays code.";
+    const html = renderToStaticMarkup(
+      createElement(
+        ReactMarkdown,
+        {
+          components: citationTestComponents,
+          rehypePlugins: [rehypeCitationMarkers],
+        },
+        answer,
+      ),
+    );
+
+    expect(html).toContain("<strong>Direct answer</strong>");
+    expect(html).toContain("<ul>");
+    expect(html).toContain('<button data-citation-number="1">[1]</button>');
+    expect(html).toContain("<code>[2]</code>");
+    expect(html.match(/data-citation-number/g)).toHaveLength(2);
   });
 });
