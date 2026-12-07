@@ -1,3 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
+from threading import Event, Lock
 from types import SimpleNamespace
 from typing import cast
 from uuid import uuid4
@@ -135,3 +138,51 @@ def test_ingestion_failure_never_reports_100_percent(monkeypatch) -> None:
     assert events[-1][1] == "failed"
     assert all(progress < 100 for progress, _ in events)
     assert database.rollbacks == 1
+
+
+def test_background_ingestion_jobs_are_serialized(monkeypatch) -> None:
+    first_started = Event()
+    second_started = Event()
+    release_first = Event()
+    state_lock = Lock()
+    active = 0
+    peak_active = 0
+    database = object()
+
+    monkeypatch.setattr(
+        service,
+        "get_session_factory",
+        lambda: lambda: nullcontext(database),
+    )
+
+    def fake_process(database, document_id, pdf_bytes) -> None:
+        nonlocal active, peak_active
+        with state_lock:
+            active += 1
+            peak_active = max(peak_active, active)
+
+        try:
+            if pdf_bytes == b"first":
+                first_started.set()
+                release_first.wait(timeout=2)
+            else:
+                second_started.set()
+        finally:
+            with state_lock:
+                active -= 1
+
+    monkeypatch.setattr(service, "process_ingestion_document", fake_process)
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        first = workers.submit(service.run_ingestion_job, uuid4(), b"first")
+        try:
+            assert first_started.wait(timeout=1)
+            second = workers.submit(service.run_ingestion_job, uuid4(), b"second")
+            assert not second_started.wait(timeout=0.1)
+        finally:
+            release_first.set()
+
+        first.result(timeout=2)
+        second.result(timeout=2)
+
+    assert peak_active == 1
