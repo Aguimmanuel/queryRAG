@@ -51,6 +51,7 @@ class GeminiTextGenerator:
         *,
         api_key: str,
         model: str,
+        fallback_model: str | None = None,
         timeout_seconds: float = 30.0,
         client: httpx.Client | None = None,
         backoff_seconds: tuple[float, ...] = DEFAULT_BACKOFF_SECONDS,
@@ -60,7 +61,8 @@ class GeminiTextGenerator:
 
         Args:
             api_key: Gemini API key. Required; fails fast when empty.
-            model: Gemini model name, e.g. ``gemini-3.5-flash-lite``.
+            model: Primary Gemini model name, e.g. ``gemini-3.5-flash-lite``.
+            fallback_model: Optional model to try after primary-model rate limits.
             timeout_seconds: Per-attempt HTTP timeout.
             client: Optional httpx client. Tests inject one backed by
                 ``httpx.MockTransport`` so no real network calls are made.
@@ -75,6 +77,7 @@ class GeminiTextGenerator:
 
         self.api_key = api_key
         self.model = model
+        self.fallback_model = (fallback_model or "").strip() or None
         self.timeout_seconds = timeout_seconds
         # TODO: share one client across requests. A new client per generator
         # means a fresh TLS handshake per /query and the client is never closed.
@@ -83,20 +86,39 @@ class GeminiTextGenerator:
         self.sleep = sleep
 
     def generate(self, prompt: str) -> str:
-        """Return the model's text for ``prompt``, retrying transient failures.
+        """Generate with the primary model, falling back only on rate limits."""
+        try:
+            return self._generate_with_retries(prompt, self.model)
+        except ProviderRateLimitError as primary_error:
+            fallback_model = self.fallback_model
+            if not fallback_model or fallback_model == self.model:
+                raise
 
-        Raises:
-            GenerationProviderError: on a permanent failure, an unusable
-                response, or when all retry attempts fail.
-        """
+            logger.warning(
+                "Primary Gemini model %s was rate-limited; "
+                "trying fallback model %s: %s",
+                self.model,
+                fallback_model,
+                primary_error,
+            )
+
+            try:
+                return self._generate_with_retries(prompt, fallback_model)
+            except ProviderRateLimitError as fallback_error:
+                raise ProviderRateLimitError(
+                    "Both the primary Gemini model and fallback model were rate-limited"
+                ) from fallback_error
+
+    def _generate_with_retries(self, prompt: str, model: str) -> str:
+        """Retry transient failures for one model, then raise a typed error."""
         attempts = len(self.backoff_seconds) + 1
 
         for attempt in range(1, attempts + 1):
             try:
-                return self._generate_once(prompt)
+                return self._generate_once(prompt, model)
             except _RetryableError as error:
                 if attempt == attempts:
-                    message = f"{error} (after {attempts} attempts)"
+                    message = f"{error} for model {model} (after {attempts} attempts)"
 
                     if error.status_code == 429:
                         raise ProviderRateLimitError(message) from error
@@ -107,7 +129,8 @@ class GeminiTextGenerator:
                 # Logged at WARNING so intermittent upstream problems are
                 # visible in the server logs even when a retry later succeeds.
                 logger.warning(
-                    "Gemini attempt %d/%d failed: %s. Retrying in %.1fs",
+                    "Gemini model %s attempt %d/%d failed: %s. Retrying in %.1fs",
+                    model,
                     attempt,
                     attempts,
                     error,
@@ -119,13 +142,13 @@ class GeminiTextGenerator:
         # has an explicit exit for type checkers and future edits.
         raise GenerationProviderError("Gemini retry loop ended unexpectedly")
 
-    def _generate_once(self, prompt: str) -> str:
-        """Perform exactly one HTTP call and parse the answer text.
+    def _generate_once(self, prompt: str, model: str) -> str:
+        """Perform one HTTP call for ``model`` and parse the answer text.
 
         Raises ``_RetryableError`` for transient failures and
         ``GenerationProviderError`` for failures that will not improve on retry.
         """
-        url = f"{GEMINI_BASE_URL}/models/{self.model}:generateContent"
+        url = f"{GEMINI_BASE_URL}/models/{model}:generateContent"
 
         try:
             response = self.client.post(
@@ -187,4 +210,5 @@ def create_gemini_generator(
     return GeminiTextGenerator(
         api_key=settings.gemini_api_key or "",
         model=settings.gemini_model,
+        fallback_model=settings.gemini_fallback_model,
     )
