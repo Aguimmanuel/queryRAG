@@ -143,9 +143,7 @@ class GeminiEmbeddingClient:
                     if response.status_code == 429
                     else GeminiEmbeddingError
                 )
-                raise error_type(
-                    f"{message} (after {attempts} attempts)"
-                )
+                raise error_type(f"{message} (after {attempts} attempts)")
 
             delay = self.backoff_seconds[attempt - 1]
             logger.warning(

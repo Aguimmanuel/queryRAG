@@ -118,7 +118,7 @@ function TrashIcon() {
 
 function setThemeColor(theme: Theme) {
   const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  if (themeColor) themeColor.content = theme === "dark" ? "#090909" : "#FFFFFF";
+  if (themeColor) themeColor.content = theme === "dark" ? "#000000" : "#FFFFFF";
 }
 
 function ThemeIcon({ theme }: { theme: Theme }) {
