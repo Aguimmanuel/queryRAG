@@ -2,6 +2,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from hashlib import sha256
+from threading import Lock
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
@@ -21,6 +22,7 @@ from queryrag.schemas import DocumentCreate
 logger = logging.getLogger("queryrag.ingestion")
 MAX_ERROR_MESSAGE_LENGTH = 500
 ProgressCallback = Callable[[int, str], None]
+_ingestion_job_lock = Lock()
 
 
 class DuplicateDocumentError(Exception):
@@ -269,12 +271,15 @@ def process_ingestion_document(
 
 
 def run_ingestion_job(document_id: UUID, pdf_bytes: bytes) -> None:
-    """Background-task entry point; it always owns its own database session."""
-    with get_session_factory()() as database:
-        try:
-            process_ingestion_document(database, document_id, pdf_bytes)
-        except Exception as error:
-            logger.warning("Ingestion failed for document %s: %s", document_id, error)
+    """Run one memory-heavy PDF job at a time; each job owns its DB session."""
+    with _ingestion_job_lock:
+        with get_session_factory()() as database:
+            try:
+                process_ingestion_document(database, document_id, pdf_bytes)
+            except Exception as error:
+                logger.warning(
+                    "Ingestion failed for document %s: %s", document_id, error
+                )
 
 
 def ingest_pdf(
