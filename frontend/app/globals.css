@@ -3,40 +3,10 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
   --black: #000000;
   --white: #FFFFFF;
   --blue: #2F5BFF;
-  --page: var(--white);
-  --surface: var(--white);
-  --surface-soft: var(--white);
-  --chat-surface: var(--white);
-  --text: var(--black);
-  --muted: var(--black);
-  --faint: var(--black);
-  --line: var(--black);
-  --line-strong: var(--blue);
-  --accent: var(--blue);
-  --accent-soft: var(--white);
-  --button: var(--blue);
-  --button-hover: var(--black);
-  --button-text: var(--white);
-  --user-bubble: var(--blue);
-  --user-bubble-text: var(--white);
-  --progress-track: var(--white);
-  --progress-fill: var(--blue);
-  --success: var(--blue);
-  --success-soft: var(--white);
-  --danger: var(--black);
-  --danger-soft: var(--white);
-  --shadow: none;
-  font: 100%/1.5 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-optical-sizing: auto;
-  background: var(--page);
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
   --page: var(--black);
   --surface: var(--black);
   --surface-soft: var(--black);
@@ -60,35 +30,36 @@
   --danger: var(--white);
   --danger-soft: var(--black);
   --shadow: none;
+  font: 100%/1.5 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-optical-sizing: auto;
+  background: var(--page);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-theme="dark"]) {
-    color-scheme: dark;
-    --page: var(--black);
-    --surface: var(--black);
-    --surface-soft: var(--black);
-    --chat-surface: var(--black);
-    --text: var(--white);
-    --muted: var(--white);
-    --faint: var(--white);
-    --line: var(--white);
-    --line-strong: var(--blue);
-    --accent: var(--blue);
-    --accent-soft: var(--black);
-    --button: var(--blue);
-    --button-hover: var(--black);
-    --button-text: var(--white);
-    --user-bubble: var(--blue);
-    --user-bubble-text: var(--white);
-    --progress-track: var(--black);
-    --progress-fill: var(--blue);
-    --success: var(--blue);
-    --success-soft: var(--black);
-    --danger: var(--white);
-    --danger-soft: var(--black);
-    --shadow: none;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --page: var(--white);
+  --surface: var(--white);
+  --surface-soft: var(--white);
+  --chat-surface: var(--white);
+  --text: var(--black);
+  --muted: var(--black);
+  --faint: var(--black);
+  --line: var(--black);
+  --line-strong: var(--blue);
+  --accent: var(--blue);
+  --accent-soft: var(--white);
+  --button: var(--blue);
+  --button-hover: var(--black);
+  --button-text: var(--white);
+  --user-bubble: var(--blue);
+  --user-bubble-text: var(--white);
+  --progress-track: var(--white);
+  --progress-fill: var(--blue);
+  --success: var(--blue);
+  --success-soft: var(--white);
+  --danger: var(--black);
+  --danger-soft: var(--white);
+  --shadow: none;
 }
 
 html,
@@ -331,6 +302,12 @@ button:disabled {
   text-decoration-thickness: 2px;
 }
 
+.upload-size-note {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+
 .drop-zone--active {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -549,6 +526,76 @@ button:disabled {
 .delete-button .icon {
   width: 15px;
   height: 15px;
+}
+
+.delete-confirm-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 58%);
+}
+
+.delete-confirm-dialog {
+  width: min(100%, 320px);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 56px rgb(0 0 0 / 28%);
+}
+
+.delete-confirm-dialog h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 680;
+}
+
+.delete-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.delete-confirm-yes,
+.delete-confirm-no {
+  min-width: 68px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.delete-confirm-yes {
+  border-color: var(--button);
+  background: var(--button);
+  color: var(--button-text);
+}
+
+.delete-confirm-yes:hover:not(:disabled) {
+  background: var(--button-hover);
+}
+
+.delete-confirm-no {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.delete-confirm-no:hover:not(:disabled) {
+  background: var(--surface-soft);
+}
+
+.delete-confirm-yes:disabled,
+.delete-confirm-no:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
 }
 
 .library-note {
