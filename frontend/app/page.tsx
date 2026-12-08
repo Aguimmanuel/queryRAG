@@ -305,6 +305,7 @@ export default function Home() {
   const [dragActive, setDragActive] = useState(false);
   const [libraryCollapsed, setLibraryCollapsed] = useState(false);
   const [mobileView, setMobileView] = useState<"library" | "chat">("library");
+  const [deleteTarget, setDeleteTarget] = useState<DocumentRead | null>(null);
   const [deletingDocument, setDeletingDocument] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
@@ -465,8 +466,9 @@ export default function Home() {
     if (file) void uploadFile(file);
   }
 
-  async function handleDelete(document: DocumentRead) {
-    if (!window.confirm(`Delete “${document.filename}”?`) || !sessionId) return;
+  async function handleDelete() {
+    const document = deleteTarget;
+    if (!document || !sessionId) return;
 
     setDeletingDocument(document.id);
     setLibraryFeedback(null);
@@ -479,6 +481,7 @@ export default function Home() {
       setLibraryFeedback({ tone: "error", text: describeError(error) });
     } finally {
       setDeletingDocument(null);
+      setDeleteTarget(null);
     }
   }
 
@@ -666,7 +669,7 @@ export default function Home() {
                           aria-label={`Delete ${document.filename}`}
                           className="icon-button delete-button"
                           disabled={isDeleting}
-                          onClick={() => void handleDelete(document)}
+                          onClick={() => setDeleteTarget(document)}
                           title="Delete document"
                           type="button"
                         >
@@ -735,6 +738,54 @@ export default function Home() {
           </form>
         </section>
       </div>
+
+      {deleteTarget && (
+        <div
+          className="delete-confirm-backdrop"
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              deletingDocument !== deleteTarget.id
+            ) {
+              setDeleteTarget(null);
+            }
+          }}
+        >
+          <section
+            aria-labelledby="delete-confirm-title"
+            aria-modal="true"
+            className="delete-confirm-dialog"
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && deletingDocument !== deleteTarget.id) {
+                setDeleteTarget(null);
+              }
+            }}
+            role="dialog"
+            tabIndex={-1}
+          >
+            <h2 id="delete-confirm-title">Delete?</h2>
+            <div className="delete-confirm-actions">
+              <button
+                className="delete-confirm-yes"
+                disabled={deletingDocument === deleteTarget.id}
+                onClick={() => void handleDelete()}
+                type="button"
+              >
+                Yes
+              </button>
+              <button
+                autoFocus
+                className="delete-confirm-no"
+                disabled={deletingDocument === deleteTarget.id}
+                onClick={() => setDeleteTarget(null)}
+                type="button"
+              >
+                No
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

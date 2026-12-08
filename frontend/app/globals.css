@@ -528,6 +528,76 @@ button:disabled {
   height: 15px;
 }
 
+.delete-confirm-backdrop {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(0 0 0 / 58%);
+}
+
+.delete-confirm-dialog {
+  width: min(100%, 320px);
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 56px rgb(0 0 0 / 28%);
+}
+
+.delete-confirm-dialog h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 680;
+}
+
+.delete-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.delete-confirm-yes,
+.delete-confirm-no {
+  min-width: 68px;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.delete-confirm-yes {
+  border-color: var(--button);
+  background: var(--button);
+  color: var(--button-text);
+}
+
+.delete-confirm-yes:hover:not(:disabled) {
+  background: var(--button-hover);
+}
+
+.delete-confirm-no {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.delete-confirm-no:hover:not(:disabled) {
+  background: var(--surface-soft);
+}
+
+.delete-confirm-yes:disabled,
+.delete-confirm-no:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 .library-note {
   margin: 18px 0 0;
   padding-top: 12px;
