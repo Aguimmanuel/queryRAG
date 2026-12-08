@@ -304,6 +304,7 @@ export default function Home() {
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>("queued");
   const [dragActive, setDragActive] = useState(false);
   const [libraryCollapsed, setLibraryCollapsed] = useState(false);
+  const [mobileView, setMobileView] = useState<"library" | "chat">("library");
   const [deletingDocument, setDeletingDocument] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [question, setQuestion] = useState("");
@@ -559,8 +560,34 @@ export default function Home() {
         </button>
       </header>
 
-      <div className={`workspace${libraryCollapsed ? " workspace--collapsed" : ""}`}>
-        <aside aria-label="Document library" className="library-panel">
+      <nav aria-label="Workspace view" className="mobile-nav">
+        <button
+          aria-controls="library-panel"
+          aria-pressed={mobileView === "library"}
+          className="mobile-nav-button"
+          onClick={() => {
+            setMobileView("library");
+            setLibraryCollapsed(false);
+          }}
+          type="button"
+        >
+          Library <span className="mobile-nav-count">{documents.length}/{MAX_DOCUMENTS}</span>
+        </button>
+        <button
+          aria-controls="chat-panel"
+          aria-pressed={mobileView === "chat"}
+          className="mobile-nav-button"
+          onClick={() => setMobileView("chat")}
+          type="button"
+        >
+          Chat
+        </button>
+      </nav>
+
+      <div
+        className={`workspace${libraryCollapsed ? " workspace--collapsed" : ""} workspace--mobile-${mobileView}`}
+      >
+        <aside aria-label="Document library" className="library-panel" id="library-panel">
           <div className="library-heading">
             {!libraryCollapsed && <h2>Library</h2>}
             <button
@@ -674,7 +701,7 @@ export default function Home() {
           )}
         </aside>
 
-        <section aria-label="Chat" className="chat-panel">
+        <section aria-label="Chat" className="chat-panel" id="chat-panel">
           <div aria-label="Conversation" className="message-list" role="log">
             {messages.length === 0 && !asking && readyDocuments.length > 0 && (
               <div className="empty-state">
