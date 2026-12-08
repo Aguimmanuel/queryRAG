@@ -292,7 +292,7 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
 
 export default function Home() {
   const [sessionId, setSessionId] = useState("");
-  const [theme, setTheme] = useState<Theme | null>(null);
+  const [theme, setTheme] = useState<Theme>("dark");
   const sessionInitialized = useRef(false);
   const messagesEnd = useRef<HTMLDivElement>(null);
   const [documents, setDocuments] = useState<DocumentRead[]>([]);
@@ -311,29 +311,18 @@ export default function Home() {
   const [asking, setAsking] = useState(false);
 
   useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const applyTheme = () => {
-      let storedTheme: string | null = null;
-      try {
-        storedTheme = window.localStorage.getItem("queryrag-theme");
-      } catch {
-        storedTheme = null;
-      }
+    let storedTheme: string | null = null;
+    try {
+      storedTheme = window.localStorage.getItem("queryrag-theme");
+    } catch {
+      storedTheme = null;
+    }
 
-      const nextTheme =
-        storedTheme === "light" || storedTheme === "dark"
-          ? storedTheme
-          : media.matches
-            ? "dark"
-            : "light";
-      document.documentElement.dataset.theme = nextTheme;
-      setThemeColor(nextTheme);
-      setTheme(nextTheme);
-    };
-
-    applyTheme();
-    media.addEventListener("change", applyTheme);
-    return () => media.removeEventListener("change", applyTheme);
+    const nextTheme: Theme =
+      storedTheme === "light" || storedTheme === "dark" ? storedTheme : "dark";
+    document.documentElement.dataset.theme = nextTheme;
+    setThemeColor(nextTheme);
+    setTheme(nextTheme);
   }, []);
 
   function toggleTheme() {
@@ -543,20 +532,14 @@ export default function Home() {
           <span className="brand-name">QueryRAG</span>
         </a>
         <button
-          aria-label={
-            theme ? `Switch to ${theme === "light" ? "dark" : "light"} mode` : "Toggle theme"
-          }
+          aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
           className="theme-toggle"
           onClick={toggleTheme}
-          title={
-            theme ? `Switch to ${theme === "light" ? "dark" : "light"} mode` : "Toggle theme"
-          }
+          title={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
           type="button"
         >
-          <ThemeIcon theme={theme ?? "light"} />
-          <span>
-            {theme ? (theme === "light" ? "Dark mode" : "Light mode") : "Theme"}
-          </span>
+          <ThemeIcon theme={theme} />
+          <span>{theme === "light" ? "Dark mode" : "Light mode"}</span>
         </button>
       </header>
 
@@ -614,6 +597,7 @@ export default function Home() {
                 <UploadIcon />
                 <strong>Drag file here to add them to your library</strong>
                 <label htmlFor="document-upload">Or choose your file</label>
+                <small className="upload-size-note">Max size &lt;10 MB</small>
                 <input
                   accept="application/pdf,.pdf"
                   className="visually-hidden"
