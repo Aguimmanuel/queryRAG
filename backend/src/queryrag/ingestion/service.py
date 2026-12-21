@@ -190,7 +190,11 @@ def process_ingestion_document(
     reporter = _ProgressReporter(database, document, progress_callback)
 
     try:
-        pages = parse_pdf_bytes(pdf_bytes, document.filename)
+        # The lookup above starts a transaction. Release it before the
+        # potentially long CPU-bound PDF parse so PostgreSQL does not time it out.
+        filename = document.filename
+        database.commit()
+        pages = parse_pdf_bytes(pdf_bytes, filename)
         if not pages:
             raise ValueError("The PDF contains no readable pages")
 
@@ -244,13 +248,13 @@ def process_ingestion_document(
 
         create_document_chunks(
             database,
-            document.id,
+            document_id,
             chunks,
             embeddings,
         )
 
         result = IngestionResult(
-            document_id=document.id,
+            document_id=document_id,
             page_count=len(pages),
             chunk_count=len(chunks),
         )
